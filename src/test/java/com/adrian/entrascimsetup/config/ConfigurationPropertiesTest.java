@@ -2,12 +2,14 @@ package com.adrian.entrascimsetup.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.adrian.entrascimsetup.retry.RetryPolicy;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Properties;
 import java.util.regex.Pattern;
@@ -104,6 +106,30 @@ class ConfigurationPropertiesTest {
     }
 
     @Test
+    void retryPoliciesHaveDefaultsAndPostCreateWaitsLonger() {
+        requiredOnly.run(context -> assertThat(context.getBean(RetryProperties.class)).isEqualTo(new RetryProperties(
+                new RetryPolicy(Duration.ofMillis(500), Duration.ofSeconds(5), Duration.ofSeconds(30), 6, 3, 0.2),
+                new RetryPolicy(Duration.ofMillis(500), Duration.ofSeconds(5), Duration.ofSeconds(45), 12, 3, 0.2))));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "initial-delay=0s,initialDelay",
+            "max-delay=100ms,maxDelay",
+            "max-total-wait=0s,maxTotalWait",
+            "max-attempts=0,maxAttempts",
+            "max-consecutive-unknown401=0,maxConsecutiveUnknown401",
+            "jitter-ratio=1,jitterRatio",
+            "jitter-ratio=-0.1,jitterRatio"
+    })
+    void failsStartupOnInvalidRetrySettings(String setting, String field) {
+        requiredOnly.withPropertyValues("retry.standard." + setting).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).rootCause().hasMessageContaining(field);
+        });
+    }
+
+    @Test
     void usesDefaultPrefixWhenPropertyIsAbsent() {
         new ApplicationContextRunner().withUserConfiguration(PrefixOnlyConfig.class).run(context ->
                 assertThat(context.getBean(AppProperties.class).resourcePrefix()).isEqualTo("adrian-"));
@@ -156,7 +182,8 @@ class ConfigurationPropertiesTest {
 
     @Configuration
     @EnableConfigurationProperties({
-            AppProperties.class, EntraProperties.class, GraphProperties.class, ScimProperties.class})
+            AppProperties.class, EntraProperties.class, GraphProperties.class, ScimProperties.class,
+            RetryProperties.class})
     static class TestConfig {
     }
 
