@@ -69,7 +69,11 @@ class ConfigurationPropertiesTest {
             assertThat(context.getEnvironment().getProperty("server.port")).isEqualTo("9090");
             assertThat(context.getBean(AppProperties.class)).isEqualTo(new AppProperties("adrian-dev-"));
             assertThat(context.getBean(EntraProperties.class)).isEqualTo(new EntraProperties(
-                    "fake-tenant", "fake-client", FAKE_SECRET, "https://setup.invalid/callback"));
+                    "fake-tenant", "fake-client", FAKE_SECRET, "https://setup.invalid/callback",
+                    "https://login.microsoftonline.com",
+                    List.of("User.Read", "Organization.Read.All", "Application.ReadWrite.All",
+                            "Group.ReadWrite.All", "Synchronization.ReadWrite.All"),
+                    "8adf8e6e-67b2-4cf2-a259-e3dc5476c621"));
             assertThat(context.getBean(GraphProperties.class))
                     .isEqualTo(new GraphProperties("https://graph.invalid/v1.0"));
             assertThat(context.getBean(ScimProperties.class))
@@ -93,6 +97,8 @@ class ConfigurationPropertiesTest {
             "APP_RESOURCE_PREFIX,Adrian-",
             "APP_RESOURCE_PREFIX,test-",
             "APP_RESOURCE_PREFIX,adrian-dev",
+            "ENTRA_TENANT_ID,common",
+            "ENTRA_TENANT_ID,Organizations",
             "ENTRA_REDIRECT_URI,http://example.com/callback",
             "ENTRA_REDIRECT_URI,http://localhost.example.com/callback",
             "GRAPH_BASE_URL,http://graph.microsoft.com/v1.0",

@@ -14,6 +14,7 @@ class GraphClientConfiguration {
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(30); // some Graph responses are very large
 
+    /** Used for Graph and for Microsoft sign-in: both need timeouts and must not follow redirects. */
     @Bean
     RestClient graphRestClient() {
         return createRestClient(CONNECT_TIMEOUT, READ_TIMEOUT);
