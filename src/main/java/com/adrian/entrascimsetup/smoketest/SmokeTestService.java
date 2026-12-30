@@ -1,18 +1,18 @@
 package com.adrian.entrascimsetup.smoketest;
 
-import com.adrian.entrascimsetup.config.EntraProperties;
 import com.adrian.entrascimsetup.config.RetryProperties;
 import com.adrian.entrascimsetup.graph.GraphApiException;
 import com.adrian.entrascimsetup.graph.GraphErrorCategory;
 import com.adrian.entrascimsetup.graph.MicrosoftGraphClient;
 import com.adrian.entrascimsetup.retry.GraphOperationException;
 import com.adrian.entrascimsetup.retry.GraphRetryExecutor;
+import com.adrian.entrascimsetup.setup.ApplicationTemplate;
+import com.adrian.entrascimsetup.setup.EnterpriseAppDirectory;
 import com.adrian.entrascimsetup.smoketest.SmokeTestReport.Check;
 import com.adrian.entrascimsetup.smoketest.SmokeTestReport.License;
 import com.adrian.entrascimsetup.smoketest.SmokeTestReport.Organization;
 import com.adrian.entrascimsetup.smoketest.SmokeTestReport.Problem;
 import com.adrian.entrascimsetup.smoketest.SmokeTestReport.Status;
-import com.adrian.entrascimsetup.smoketest.SmokeTestReport.Template;
 import com.adrian.entrascimsetup.smoketest.SmokeTestReport.User;
 import java.util.List;
 import java.util.function.Supplier;
@@ -25,14 +25,14 @@ class SmokeTestService {
     private final MicrosoftGraphClient graph;
     private final GraphRetryExecutor retry;
     private final RetryProperties retryProperties;
-    private final EntraProperties entra;
+    private final EnterpriseAppDirectory directory;
 
     SmokeTestService(MicrosoftGraphClient graph, GraphRetryExecutor retry, RetryProperties retryProperties,
-                     EntraProperties entra) {
+                     EnterpriseAppDirectory directory) {
         this.graph = graph;
         this.retry = retry;
         this.retryProperties = retryProperties;
-        this.entra = entra;
+        this.directory = directory;
     }
 
     private record Organizations(List<Organization> value) {
@@ -45,9 +45,7 @@ class SmokeTestService {
     SmokeTestReport run() {
         Check<User> user = check("read signed-in user",
                 () -> graph.get("/me?$select=displayName,userPrincipalName", User.class));
-        // By ID, because that is how Microsoft documents this template. Its name is not documented.
-        Check<Template> template = check("read non-gallery template",
-                () -> graph.get("/applicationTemplates/{id}", Template.class, entra.nonGalleryTemplateId()));
+        Check<ApplicationTemplate> template = check("read non-gallery template", directory::getNonGalleryTemplate);
         Check<List<Organization>> organization = check("read organization",
                 () -> graph.get("/organization?$select=id,displayName", Organizations.class).value());
         Check<List<License>> licenses = check("read licenses",

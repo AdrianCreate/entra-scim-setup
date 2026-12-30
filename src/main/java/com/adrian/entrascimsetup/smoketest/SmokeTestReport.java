@@ -1,13 +1,14 @@
 package com.adrian.entrascimsetup.smoketest;
 
 import com.adrian.entrascimsetup.graph.GraphDiagnosticContext;
+import com.adrian.entrascimsetup.setup.ApplicationTemplate;
 import java.util.List;
 
 /** @param passed true if the checks the setup depends on worked; organization and licenses are optional */
 record SmokeTestReport(
         boolean passed,
         Check<User> signedInUser,
-        Check<Template> nonGalleryTemplate,
+        Check<ApplicationTemplate> nonGalleryTemplate,
         Check<List<Organization>> organization,
         Check<List<License>> licenses) {
 
@@ -25,9 +26,6 @@ record SmokeTestReport(
     }
 
     record User(String displayName, String userPrincipalName) {
-    }
-
-    record Template(String id, String displayName, List<String> supportedProvisioningTypes) {
     }
 
     record Organization(String id, String displayName) {
