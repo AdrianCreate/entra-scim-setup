@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -63,9 +64,18 @@ class GroupAndAssignmentService {
     private record EnsuredAssignment(Assignment assignment, boolean created) {
     }
 
-    /** Synchronized, so that clicking twice cannot create two groups. */
-    synchronized GroupAssignmentResult ensureGroupIsAssigned(EnterpriseAppResult enterpriseApp) {
-        EnsuredGroup ensured = findOrCreateGroup();
+    GroupAssignmentResult ensureGroupIsAssigned(EnterpriseAppResult enterpriseApp) {
+        return ensureGroupIsAssigned(enterpriseApp, group -> { });
+    }
+
+    /**
+     * Synchronized, so that clicking twice cannot create two groups.
+     *
+     * @param onGroupExists told as soon as the group exists, even if it cannot be assigned afterwards
+     */
+    synchronized GroupAssignmentResult ensureGroupIsAssigned(EnterpriseAppResult enterpriseApp,
+                                                             Consumer<Group> onGroupExists) {
+        EnsuredGroup ensured = findOrCreateGroup(onGroupExists);
         Group group = ensured.group();
 
         SelectedRole role = roleSelector.select(enterpriseApp.appRoles());
@@ -77,7 +87,7 @@ class GroupAndAssignmentService {
                 ensured.readinessAttempts(), role, assignment.assignment().id(), assignment.created());
     }
 
-    private EnsuredGroup findOrCreateGroup() {
+    private EnsuredGroup findOrCreateGroup(Consumer<Group> onGroupExists) {
         String name = guard.prefixed(BASE_NAME);
         List<Group> matches = retry.execute("find group by name", policies.standard(),
                         () -> directory.findGroups(name)).stream()
@@ -90,6 +100,7 @@ class GroupAndAssignmentService {
         }
         if (matches.size() == 1) {
             Group existing = matches.getFirst();
+            onGroupExists.accept(existing);
             return new EnsuredGroup(existing, false, 0, warningForExisting(existing));
         }
 
@@ -114,6 +125,7 @@ class GroupAndAssignmentService {
         }
         String groupId = created.id();
         log.info("Created group '{}': {}", name, groupId);
+        onGroupExists.accept(created);
 
         Ready<Group> ready = creator.waitUntilUsable("group",
                 () -> directory.getGroup(groupId),
@@ -141,7 +153,7 @@ class GroupAndAssignmentService {
      * The prefix condition keeps other people's accounts in the shared test tenant out of our group.
      * For a real customer, the domain condition alone would be the right rule.
      */
-    private String membershipRule() {
+    String membershipRule() {
         String ourUsers = "(user.userPrincipalName -startsWith \"" + app.resourcePrefix() + "\")";
         return scim.targetDomain().isEmpty()
                 ? ourUsers

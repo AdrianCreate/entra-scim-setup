@@ -16,16 +16,16 @@ class SetupController {
     private final GroupAndAssignmentService groups;
     private final ProvisioningJobService provisioning;
     private final ScimTokenService scimTokens;
-    private final TenantCleanupService cleanup;
+    private final ScimSetupOrchestrator orchestrator;
 
     SetupController(EnterpriseAppService enterpriseApps, GroupAndAssignmentService groups,
                     ProvisioningJobService provisioning, ScimTokenService scimTokens,
-                    TenantCleanupService cleanup) {
+                    ScimSetupOrchestrator orchestrator) {
         this.enterpriseApps = enterpriseApps;
         this.groups = groups;
         this.provisioning = provisioning;
         this.scimTokens = scimTokens;
-        this.cleanup = cleanup;
+        this.orchestrator = orchestrator;
     }
 
     /** Describes the token, but does not contain it. */
@@ -70,6 +70,6 @@ class SetupController {
 
     @DeleteMapping("/api/entra/cleanup")
     CleanupSummary cleanUp() {
-        return cleanup.cleanUp();
+        return orchestrator.cleanUp();
     }
 }

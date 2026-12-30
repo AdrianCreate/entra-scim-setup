@@ -3,7 +3,8 @@
 What is done, why it was done that way, and what comes next. Updated after every milestone.
 Related: [recon notes](docs/recon-notes.md), [AI mistakes log](docs/ai-mistakes-log.md).
 
-**Now:** Step 8 works: Entra created `adrian-test-user` in our app. Next: commit it and start Step 9 (orchestrator, resume and manual fallback).
+**Now:** Step 9 works live: one request sets up everything from nothing in 21 seconds. Next: commit it and start
+Step 10 (UI).
 
 | Step | Status | Commit |
 |---|---|---|
@@ -15,8 +16,8 @@ Related: [recon notes](docs/recon-notes.md), [AI mistakes log](docs/ai-mistakes-
 | 5. Create and clean up the enterprise app | Done, checked live | `3296d0b` |
 | 6. Group and assignment | Done, checked live | `684e515` |
 | 7. SCIM receiver, token and tunnel | Done, checked live | `6a0526c` |
-| 8. Provisioning job | Done, checked live | not committed yet |
-| 9. Orchestrator, resume and manual fallback | Planned | |
+| 8. Provisioning job | Done, checked live | `9f59e16` |
+| 9. Orchestrator, resume and manual fallback | Done, checked live | not committed yet |
 | 10. UI | Planned | |
 | 11. Final live run, README and demo | Planned | |
 
@@ -158,10 +159,44 @@ lets Entra test the connection, switches off groups and starts the job.
 - It took three runs. The first two failed at the connection test and at the start; both causes are fixed.
 
 **Known limit:** Entra's answer to the on-demand request contains the name of a Microsoft class where the result should
-be. So our app reports "Unknown" and points to `/api/scim/users`, which shows whether the user arrived. Step 9 should
-therefore judge success by what our receiver got, not by this answer.
+be. So our app reports "Unknown" and points to `/api/scim/users`, which shows whether the user arrived. What
+our receiver got is the proof, not this answer.
 
 **Not seen yet:** the automatic 40-minute run and a real deactivation.
+
+## Step 9: One-click setup, resume and manual fallback (2026-12-30)
+**Done:** `POST /api/entra/setup/run` does all steps in the background: checks, app, group, provisioning job.
+`GET /api/entra/setup/runs/{runId}` and `/latest` show the progress. If a step fails, the state contains the reason,
+what already exists in Entra, and the remaining steps for doing it by hand.
+`POST /api/entra/setup/fallback-token` creates a new token for the manual way.
+
+**Decisions:**
+- There is no separate "resume". Every step reuses what exists, so starting again continues the work.
+- The sign-in lives in the browser session, which a background thread cannot see. So it is lent to that thread for one
+  run and removed afterwards. It is never stored in the run state.
+- One run at a time. The lock comes before the new token; otherwise a double-click would end the token that the first
+  run is using. Creating a fallback token and the cleanup are also refused during a run.
+- An app, group or job is reported as soon as it exists, even if its step fails later. So the admin sees what is
+  really in the tenant.
+- Manual steps say "search first, create only if it is not there", so nobody creates duplicates by hand.
+- "Succeeded" means that Entra reached our receiver and the job was started. It does not mean that a user has arrived;
+  `/api/scim/users` shows that.
+
+**Checked live (2026-12-30):**
+- With everything already there: all four steps succeeded in 5 seconds and reused the app, group and job.
+- After a cleanup: created everything from nothing in 21 seconds (app 10.5, group 1.8, job 8.5).
+- The new app was readable only on the 5th attempt (4th in Step 5), the group and the job on the 1st. Without the
+  retries, this run would have failed.
+- The background thread could use the admin's sign-in.
+
+**Not seen live yet:** a failed run, continuing after it, and following the manual steps in the portal. Offline tests
+cover the first two.
+
+**Known limits:**
+- Every start creates a new token. If the run then fails before the last step, a job that worked before has the old
+  token, until a later run succeeds or the new token is entered by hand.
+- Runs are kept in memory (the last 20) and are gone after a restart. Starting again still finds everything in Entra.
+- The single-step endpoints and `/api/scim/token/generate` are not blocked during a run.
 
 ## Open points
 - If the connection test or saving fails, a job that was already running has the old, invalid token. Running the
@@ -169,5 +204,4 @@ therefore judge success by what our receiver got, not by this answer.
 - Groups are not supported (`/scim/v2/Groups` answers 404). Step 8 switches them off in the job.
 - After a restart, the token and the received users are gone, and a quick tunnel gets a new address each time it
   starts. During Step 8, keep both running.
-- Where the SCIM token is kept, so that setup can continue after a restart (Step 7 or 9).
 - At the end: delete all `adrian-` objects from the tenant, including the sign-in app registration.

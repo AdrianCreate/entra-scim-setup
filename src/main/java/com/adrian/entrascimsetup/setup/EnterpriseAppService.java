@@ -13,6 +13,7 @@ import com.adrian.entrascimsetup.setup.ResourceCreator.Ready;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -56,9 +57,19 @@ class EnterpriseAppService {
         }
     }
 
-    /** Synchronized, so that clicking twice cannot create two apps. */
-    synchronized EnterpriseAppResult findOrCreate() {
-        return find().orElseGet(() -> create(guard.prefixed(BASE_NAME)));
+    EnterpriseAppResult findOrCreate() {
+        return findOrCreate(app -> { });
+    }
+
+    /**
+     * Synchronized, so that clicking twice cannot create two apps.
+     *
+     * @param onExists told as soon as the app exists, even if it does not become usable in time
+     */
+    synchronized EnterpriseAppResult findOrCreate(Consumer<EnterpriseAppResult> onExists) {
+        Optional<EnterpriseAppResult> existing = find();
+        existing.ifPresent(onExists);
+        return existing.orElseGet(() -> create(guard.prefixed(BASE_NAME), onExists));
     }
 
     /** For later steps, which make no sense without the app and its assigned group. */
@@ -88,7 +99,7 @@ class EnterpriseAppService {
         return toResult(application.id(), existing, false, 0);
     }
 
-    private EnterpriseAppResult create(String name) {
+    private EnterpriseAppResult create(String name, Consumer<EnterpriseAppResult> onExists) {
         ApplicationTemplate template = retry.execute("read non-gallery template", policies.standard(),
                 directory::getNonGalleryTemplate);
         if (template == null || !template.supportsProvisioning()) {
@@ -105,6 +116,8 @@ class EnterpriseAppService {
         String servicePrincipalId = created.servicePrincipal().id();
         log.info("Created app '{}': application={}, servicePrincipal={}",
                 name, created.application().id(), servicePrincipalId);
+        onExists.accept(new EnterpriseAppResult(created.application().id(), servicePrincipalId,
+                created.servicePrincipal().appId(), name, true, 0, List.of()));
 
         Ready<ServicePrincipal> ready = creator.waitUntilUsable("app",
                 () -> directory.getServicePrincipal(servicePrincipalId),

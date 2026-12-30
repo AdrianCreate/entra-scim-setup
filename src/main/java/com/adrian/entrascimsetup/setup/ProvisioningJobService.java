@@ -74,18 +74,30 @@ class ProvisioningJobService {
     private record Jobs(List<Job> value) {
     }
 
+    /** Told that a job exists, and whether it is running normally. */
+    @FunctionalInterface
+    interface JobListener {
+        void jobExists(String jobId, boolean running);
+    }
+
+    ProvisioningJobResult setUp(EnterpriseAppResult app, String secretToken) {
+        return setUp(app, secretToken, (jobId, running) -> { });
+    }
+
     /**
      * Safe to run again: it reuses the job, and saves the address and token anew.
      *
      * @param secretToken the active SCIM token. It is passed on to Entra and never logged or returned.
+     * @param listener    told as soon as the job exists, even if it cannot be started afterwards
      */
-    synchronized ProvisioningJobResult setUp(EnterpriseAppResult app, String secretToken) {
+    synchronized ProvisioningJobResult setUp(EnterpriseAppResult app, String secretToken, JobListener listener) {
         requirePublicAddress();
         guard.requireAllowed(app.displayName());
         String spId = app.servicePrincipalId();
 
         Optional<Job> existing = findJob(spId);
-        Ready<Job> job = existing.map(found -> new Ready<>(found, 0)).orElseGet(() -> createJob(app));
+        existing.ifPresent(found -> listener.jobExists(found.id(), found.isRunningNormally()));
+        Ready<Job> job = existing.map(found -> new Ready<>(found, 0)).orElseGet(() -> createJob(app, listener));
         String jobId = job.value().id();
 
         testConnection(spId, jobId, secretToken);
@@ -172,7 +184,7 @@ class ProvisioningJobService {
                 .toList();
     }
 
-    private Ready<Job> createJob(EnterpriseAppResult app) {
+    private Ready<Job> createJob(EnterpriseAppResult app, JobListener listener) {
         String spId = app.servicePrincipalId();
         Job created = creator.createInNewObject("provisioning job", app.displayName(),
                 () -> graph.post(JOBS, Map.of("templateId", TEMPLATE_ID), Job.class, spId));
@@ -181,6 +193,7 @@ class ProvisioningJobService {
                     "Graph accepted the new provisioning job but did not return its ID. Run this step again.", null);
         }
         log.info("Created provisioning job {}", created.id());
+        listener.jobExists(created.id(), false);
         return creator.waitUntilUsable("provisioning job",
                 () -> graph.get(JOB, Job.class, spId, created.id()),
                 job -> isPresent(job.id()),
