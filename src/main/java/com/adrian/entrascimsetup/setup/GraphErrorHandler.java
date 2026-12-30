@@ -1,5 +1,7 @@
 package com.adrian.entrascimsetup.setup;
 
+import com.adrian.entrascimsetup.auth.ErrorResponse;
+import com.adrian.entrascimsetup.auth.NotSignedInException;
 import com.adrian.entrascimsetup.graph.GraphApiException;
 import com.adrian.entrascimsetup.graph.GraphDiagnosticContext;
 import com.adrian.entrascimsetup.graph.GraphErrorCategory;
@@ -45,6 +47,12 @@ class GraphErrorHandler {
         return ResponseEntity.status(status).body(new GraphErrorResponse(
                 last.getContext().errorCode(), last.getContext().errorMessage(), last.getCategory(),
                 last.getContext(), e.getOperationName(), e.getStopReason(), e.getAttempts()));
+    }
+
+    @ExceptionHandler
+    ResponseEntity<ErrorResponse> handle(NotSignedInException e) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(new ErrorResponse(e.getContext().errorCode(), e.getMessage()));
     }
 
     @ExceptionHandler

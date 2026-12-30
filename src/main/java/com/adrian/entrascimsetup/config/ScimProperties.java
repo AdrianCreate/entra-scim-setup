@@ -25,4 +25,10 @@ public record ScimProperties(
     public ScimProperties {
         targetDomain = targetDomain == null ? "" : targetDomain.strip().replaceFirst("^@", "");
     }
+
+    /** The address to enter in Entra. Works whether or not /scim/v2 was already part of the setting. */
+    public String endpointUrl() {
+        String base = publicBaseUrl.replaceFirst("/+$", "");
+        return base.endsWith("/scim/v2") ? base : base + "/scim/v2";
+    }
 }

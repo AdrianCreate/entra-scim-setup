@@ -36,3 +36,17 @@
   `msiam_access` or disabled roles, Graph may refuse it. We still try it, and would show Graph's error.
 - **Verified:** in the Graph v1.0 `appRoleAssignment` reference. Our real app has a `User` role, so this
   case has not come up live.
+
+## Step 7: a new Cloudflare quick tunnel is not reachable right away
+- **Assumed:** a `trycloudflare.com` address works about a minute after `cloudflared` prints it. When two
+  addresses failed, the AI concluded that the free tunnels were broken and suggested switching to ngrok.
+- **Actually:** the address can be missing from DNS for several minutes, although `cloudflared` already reports
+  a healthy connection. The browser shows `DNS_PROBE_FINISHED_NXDOMAIN` meanwhile. The third address appeared
+  after about 6 minutes, with no changes to the project or computer. The second was given up after about 3
+  minutes, probably too early. The first was still missing after about 10 minutes, so waiting may not always help.
+- **Verified:** live on 2026-12-30. Cloudflare's own name server did not know the second address, but later
+  returned IP addresses for the third. `/scim/v2/Users` then answered 401 through the tunnel, as expected
+  without a token.
+- **Lesson:** keep the tunnel running, because every restart gives a new address and starts the wait again. Before
+  opening the address, check it with `Resolve-DnsName <address> -Server kevin.ns.cloudflare.com -DnsOnly`. Opening
+  it too early can make the computer remember "not found"; `ipconfig /flushdns` clears that.

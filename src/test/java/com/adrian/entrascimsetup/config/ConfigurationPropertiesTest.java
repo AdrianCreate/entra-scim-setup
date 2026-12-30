@@ -148,6 +148,13 @@ class ConfigurationPropertiesTest {
     }
 
     @Test
+    void endpointUrlAlwaysEndsWithTheScimPath() {
+        for (String base : List.of("https://x.test", "https://x.test/", "https://x.test/scim/v2", "https://x.test/scim/v2/")) {
+            assertThat(new ScimProperties(base, "").endpointUrl()).isEqualTo("https://x.test/scim/v2");
+        }
+    }
+
+    @Test
     void neverPrintsTheClientSecret() {
         requiredOnly.run(context -> assertThat(context.getBean(EntraProperties.class).toString())
                 .contains("clientSecret=****")

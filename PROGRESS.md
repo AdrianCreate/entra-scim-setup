@@ -3,7 +3,7 @@
 What is done, why it was done that way, and what comes next. Updated after every milestone.
 Related: [recon notes](docs/recon-notes.md), [AI mistakes log](docs/ai-mistakes-log.md).
 
-**Now:** Step 6 works in the test tenant. Next: commit it, then start Step 7 (SCIM receiver, token and tunnel).
+**Now:** Step 7 works through the tunnel. Next: commit it, then start Step 8 (provisioning job).
 
 | Step | Status | Commit |
 |---|---|---|
@@ -13,8 +13,8 @@ Related: [recon notes](docs/recon-notes.md), [AI mistakes log](docs/ai-mistakes-
 | 3. Bounded retries | Done | `261bf7d` |
 | 4. Admin sign-in and smoke test | Done, checked live | `fdb81a9` |
 | 5. Create and clean up the enterprise app | Done, checked live | `3296d0b` |
-| 6. Group and assignment | Done, checked live | not committed yet |
-| 7. SCIM receiver, token and tunnel | Planned | |
+| 6. Group and assignment | Done, checked live | `684e515` |
+| 7. SCIM receiver, token and tunnel | Done, checked live | not committed yet |
 | 8. Provisioning job | Planned | |
 | 9. Orchestrator, resume and manual fallback | Planned | |
 | 10. UI | Planned | |
@@ -108,7 +108,32 @@ app role and assigns the group to the app. Cleanup now deletes the group too.
   waiting must be based on checking, not on a fixed time.
 - The rule works: the group contains only `adrian-test-user`. It was empty at first and filled in the
   background shortly after (not timed). Later steps must not assume that members are there immediately.
+- Cleanup deleted the app and the group, and creating both again worked.
+
+## Step 7: SCIM receiver and token (2026-12-30)
+**Done:** `/scim/v2` receives users from Entra (search, create, change, deactivate, delete). It keeps users and
+the last 200 requests in memory. Signed-in admins can see them under `/api/scim/users` and `/api/scim/events`,
+and create the secret token with `POST /api/scim/token/generate`.
+
+**Decisions:**
+- Everything under `/api` now needs the admin sign-in. The tunnel makes the whole app public, so otherwise
+  anyone who finds the address could create their own valid token.
+- Only a hash of the token is kept. Nobody can read it from the app later, but we can still recognise it.
+- Accept what Entra really sends: `Replace` with a capital letter, and `"False"` as text.
+- Attributes we do not store (such as department) are ignored. Refusing them would make Entra give up on the user.
+- An unclear `active` value or search filter is refused, never guessed. A wrong guess could give someone access.
+- In the event log, `PROBE` means "searched and found nobody". Entra does this for its connection test and also
+  before creating a user, and the two cannot be told apart.
+
+**Checked live (2026-12-30), by hand through a Cloudflare tunnel:**
+- Without a valid token, every request was refused (401) and recorded as `AUTH_FAILED`.
+- With the token, a test user was created (201), deactivated with `"False"` as text (200) and deleted (204).
+- Entra itself has not called the receiver yet. That happens in Step 8.
 
 ## Open points
+- Groups are not supported (`/scim/v2/Groups` answers 404). Microsoft's guide says Entra may also look for a group
+  during its connection test. In Step 8, turn group provisioning off or add minimal support.
+- After a restart, the token and the received users are gone, and a quick tunnel gets a new address each time it
+  starts. During Step 8, keep both running.
 - Where the SCIM token is kept, so that setup can continue after a restart (Step 7 or 9).
 - At the end: delete all `adrian-` objects from the tenant, including the sign-in app registration.
