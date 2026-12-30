@@ -4,7 +4,7 @@
 Spring Boot prototype automating Microsoft Entra ID SCIM 2.0 enterprise app setup via Microsoft Graph API, proving end-to-end provisioning with a minimal SCIM receiver, and failing gracefully with a manual setup fallback.
 
 ## Tech Stack & Commands
-- Java 17+, Maven, Spring Boot (Spring Web, `RestClient`, JUnit 5, Mockito)
+- Java 25, Maven, Spring Boot (Spring Web, `RestClient`, JUnit 5, Mockito)
 - Build: `mvn clean compile`
 - Test: `mvn test` (all automated tests MUST run offline with mocked HTTP; never hit live Entra in unit/CI tests)
 - Run: `mvn spring-boot:run`

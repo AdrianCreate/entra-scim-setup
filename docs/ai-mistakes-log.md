@@ -128,3 +128,9 @@ are covered by automated tests that failed before the fix.
   **Fix:** at most every 10 seconds. Checked by hand in the browser.
 - **Lesson:** our tests checked what we had thought of. A review by someone else, also another AI, asks other questions. But
   each finding has to be checked: one of them was wrong, and several were rated too high.
+
+## Step 11: a group without automatic membership may not help without P1
+- **Assumed:** (in Step 6) if a tenant has no P1 licence, an ordinary group can be assigned to the app instead.
+- **Actually:** Microsoft also requires P1 or P2 to assign any group to an app. So the group would be created, but
+  assigning it may be refused. Assigning users directly would be the way out; this is not built.
+- **Verified:** only in Microsoft's documentation on 2026-12-31. We have no tenant without P1 to try it.

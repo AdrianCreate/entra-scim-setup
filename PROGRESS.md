@@ -4,8 +4,8 @@ What is done, why it was done that way, and what comes next. Updated after every
 Related: [recon notes](docs/recon-notes.md), [AI mistakes log](docs/ai-mistakes-log.md).
 
 **Now:** Step 10 (the dashboard) works live: setup from nothing, resuming after a failure, and Entra's automatic sync.
-A security review followed; its fixes are tested offline. Next: check them live, commit, then Step 11 (final live run,
-README and demo).
+The fixes from the security review are checked live too, and the README is written. Next: commit the README, record the demo,
+then delete all `adrian-` objects from the tenant.
 
 | Step | Status | Commit |
 |---|---|---|
@@ -20,8 +20,8 @@ README and demo).
 | 8. Provisioning job | Done, checked live | `9f59e16` |
 | 9. Orchestrator, resume and manual fallback | Done, checked live | `3fc1945` |
 | 10. UI | Done, checked live | `13ef0dd` |
-| 10b. Fixes from the security review | Done, not checked live yet | not committed yet |
-| 11. Final live run, README and demo | Planned | |
+| 10b. Fixes from the security review | Done, checked live | `b4e4126` |
+| 11. Final live run, README and demo | Live run and README done, demo open | not committed yet |
 
 ## Step 0: Manual recon (2026-12-29)
 **Done:** did the setup by hand in the Entra portal and Graph Explorer, and noted the real responses.
@@ -258,10 +258,27 @@ time is not known; the app's log would show it.
 **Checked in the browser with a pretend Microsoft:** the whole setup still works. Another page on `localhost` tried to start
 a setup, replace the token, clean up and embed our page with the admin signed in, and all of it was refused.
 
+**Checked live (2026-12-31):**
+- Setup from nothing succeeded in 20.1 seconds, and `adrian-test-user` arrived with "Provision On Demand".
+- The tunnel address only shows "Only the SCIM receiver is available at this address."
+- The first "Provision On Demand" right after a setup sent no user, only a connection test. One or two minutes later it
+  worked. Probably Entra had not filled the new dynamic group yet; the members were not checked at that moment.
+
 **Known limits, not fixed:**
 - A new setup run ends the old SCIM token at once, so a failed re-run can interrupt a sync that worked.
 - Only the first 100 assignments of an app are read. Our own app has one.
 - The error text in `/?authError=` can be written by anyone who makes a link. It is shown as plain text only.
+
+## Step 11: README (2026-12-31)
+**Done:** `README.md` with setup, Graph flow, errors, the `401 UnknownError`, limits and AI mistakes. `CLAUDE.md` now says
+Java 25, like `pom.xml`.
+
+**Decisions:**
+- The cause of the `401 UnknownError` is called "most likely", because Microsoft does not confirm it.
+- What only ran in offline tests is listed separately from what ran live.
+
+**Found while writing:** Microsoft requires P1 not only for dynamic groups, but also to assign any group to an app. So our
+ordinary group for tenants without P1 may fail one step later. Not tested, listed as a known limit.
 
 ## Open points
 - If the connection test or saving fails, a job that was already running has the old, invalid token. Running the
