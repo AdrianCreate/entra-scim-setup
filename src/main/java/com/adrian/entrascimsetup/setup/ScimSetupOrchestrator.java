@@ -220,7 +220,8 @@ class ScimSetupOrchestrator {
 
     // ---- bookkeeping ----
 
-    private <T> T whileIdle(Supplier<T> action) {
+    /** Runs a single action alone: refused while anything else is changing the tenant or the token. */
+    <T> T whileIdle(Supplier<T> action) {
         claim();
         try {
             return action.get();
@@ -232,7 +233,7 @@ class ScimSetupOrchestrator {
     private void claim() {
         if (!busy.compareAndSet(false, true)) {
             throw new SetupStepException(HttpStatus.CONFLICT, "setup_in_progress",
-                    "The setup or a cleanup is still running. Wait until it has finished.", null);
+                    "The setup, a single step or a cleanup is still running. Wait until it has finished.", null);
         }
     }
 

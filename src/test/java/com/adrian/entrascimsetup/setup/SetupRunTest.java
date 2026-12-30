@@ -302,6 +302,8 @@ class SetupRunTest extends SetupRunTestBase {
         String token = read(postAsAdmin(RUN).andExpect(status().isAccepted()), "$.oneTimeScimSecretToken");
 
         for (ResultActions refused : List.of(postAsAdmin(RUN), postAsAdmin(FALLBACK),
+                postAsAdmin("/api/entra/steps/app"), postAsAdmin("/api/entra/steps/group-assignment"),
+                postAsAdmin("/api/entra/steps/provisioning-job"), postAsAdmin("/api/scim/token/generate"),
                 mvc.perform(delete("/api/entra/cleanup").session(MockMicrosoft.signedInSession())))) {
             refused.andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("setup_in_progress"));
         }
@@ -315,6 +317,41 @@ class SetupRunTest extends SetupRunTestBase {
 
         getAsAdmin(LATEST).andExpect(jsonPath("$.overallStatus").value("SUCCEEDED"));
         postAsAdmin(FALLBACK).andExpect(status().isOk());
+    }
+
+    @Test
+    void aSingleStepBlocksARunOnlyUntilItIsOver() throws Exception {
+        expect(HttpMethod.GET, SEARCH_SPS, request -> {
+            try {
+                postAsAdmin(RUN).andExpect(status().isConflict());
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            return error(403, "Authorization_RequestDenied").createResponse(request);
+        });
+        postAsAdmin("/api/entra/steps/app").andExpect(status().isBadGateway());
+
+        microsoft.verify();
+        microsoft.reset();
+        expectExistingApp();
+        expectExistingGroup();
+        expectExistingJob("Active");
+        postAsAdmin(RUN).andExpect(status().isAccepted());
+        getAsAdmin(LATEST).andExpect(jsonPath("$.overallStatus").value("SUCCEEDED"));
+    }
+
+    /** The admin's browser would send the session cookie along, so a sign-in alone must not be enough. */
+    @Test
+    void aRequestFromAnotherPageChangesNothingAlthoughTheAdminIsSignedIn() throws Exception {
+        String token = tokens.generateAndActivate().token();
+
+        for (String path : List.of(RUN, FALLBACK, "/api/scim/token/generate")) {
+            mvc.perform(post(path).session(MockMicrosoft.signedInSession()).header("X-Requested-With", ""))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error").value("not_from_our_page"));
+        }
+
+        assertThat(tokens.isValid(token)).isTrue();
     }
 
     @Test

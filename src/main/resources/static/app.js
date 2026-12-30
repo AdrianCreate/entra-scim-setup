@@ -12,10 +12,12 @@ let run = null;
 let guide = null;         // the latest manual instructions
 let action = null;        // the button action in progress, so nothing is started twice
 let pollTimer = null;
+let nextAuthCheck = 0;    // so an expiring sign-in is not checked every second
 let shownFailure = null;  // the failed run for which the fallback was already opened
 
 const POLL_MS = 1000;
 const POLL_AFTER_ERROR_MS = 3000;
+const AUTH_CHECK_MS = 10000;
 
 const $ = id => document.getElementById(id);
 
@@ -72,7 +74,8 @@ class ApiError extends Error {
 
 /** @returns the JSON answer, or null if there is none */
 async function api(method, path, body) {
-  const options = { method, cache: 'no-store', headers: { Accept: 'application/json' } };
+  // The server only accepts changes with this header, because other pages cannot send it (BrowserSecurityFilter).
+  const options = { method, cache: 'no-store', headers: { Accept: 'application/json', 'X-Requested-With': 'fetch' } };
   if (body) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
@@ -235,7 +238,11 @@ async function poll() {
       pollTimer = setTimeout(poll, POLL_AFTER_ERROR_MS);
     } else { // signed out, or the app was restarted and has forgotten the run
       run = null;
+      guide = null;
+      $('fallback').classList.remove('attention');
       renderRun();
+      renderResources();
+      renderGuide();
       renderButtons();
     }
   }
@@ -516,11 +523,11 @@ function renderButtons() {
 
 function tick() {
   if (!auth.authenticated) return;
-  // The server stops using the sign-in one minute early.
-  if (Date.parse(auth.expiresAt) - Date.now() < 60000) {
+  renderExpiry();
+  // The server stops using the sign-in one minute early, but its clock may differ from the browser's.
+  if (Date.parse(auth.expiresAt) - Date.now() < 60000 && Date.now() >= nextAuthCheck) {
+    nextAuthCheck = Date.now() + AUTH_CHECK_MS;
     loadAuth();
-  } else {
-    renderExpiry();
   }
 }
 

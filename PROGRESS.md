@@ -4,7 +4,8 @@ What is done, why it was done that way, and what comes next. Updated after every
 Related: [recon notes](docs/recon-notes.md), [AI mistakes log](docs/ai-mistakes-log.md).
 
 **Now:** Step 10 (the dashboard) works live: setup from nothing, resuming after a failure, and Entra's automatic sync.
-Next: commit it, then Step 11 (final live run, README and demo).
+A security review followed; its fixes are tested offline. Next: check them live, commit, then Step 11 (final live run,
+README and demo).
 
 | Step | Status | Commit |
 |---|---|---|
@@ -18,7 +19,8 @@ Next: commit it, then Step 11 (final live run, README and demo).
 | 7. SCIM receiver, token and tunnel | Done, checked live | `6a0526c` |
 | 8. Provisioning job | Done, checked live | `9f59e16` |
 | 9. Orchestrator, resume and manual fallback | Done, checked live | `3fc1945` |
-| 10. UI | Done, checked live | not committed yet |
+| 10. UI | Done, checked live | `13ef0dd` |
+| 10b. Fixes from the security review | Done, not checked live yet | not committed yet |
 | 11. Final live run, README and demo | Planned | |
 
 ## Step 0: Manual recon (2026-12-29)
@@ -196,7 +198,7 @@ There, the portal pages for the provisioning steps were also compared with our i
 - Every start creates a new token. If the run then fails before the last step, a job that worked before has the old
   token, until a later run succeeds or the new token is entered by hand.
 - Runs are kept in memory (the last 20) and are gone after a restart. Starting again still finds everything in Entra.
-- The single-step endpoints and `/api/scim/token/generate` are not blocked during a run.
+- (Fixed in Step 10b: the single-step endpoints and `/api/scim/token/generate` were not blocked during a run.)
 
 ## Step 10: Dashboard (2026-12-30)
 **Done:** one page at `/` for everything: sign in, run the setup and watch it, see the resources, clean up, get the
@@ -240,6 +242,26 @@ user again. So a 404 before a `CREATE` is normal, and the page no longer calls i
 **From nothing with the longer wait (2026-12-30):** after a restart and a cleanup, the setup succeeded on the first try in
 20.1 seconds. The new app was readable on the 5th attempt. Whether the provisioning service answered 401 again this
 time is not known; the app's log would show it.
+
+## Step 10b: Fixes from a security review (2026-12-31)
+**Done:** a second AI tool reviewed the code. We checked each finding and fixed the ones that mattered.
+
+**Decisions:**
+- Through the tunnel, only `/scim/v2` answers. The admin page and the sign-in work only on the host of
+  `ENTRA_REDIRECT_URI`, because signing in is only possible there anyway.
+- Requests that change something need the header `X-Requested-With`. Our page sends it, but another page in the same
+  browser cannot. Entra does not need it, because the SCIM receiver has its own token.
+- The security headers are sent by the server with every answer. In the page itself, the rule against embedding is ignored.
+- The single-step endpoints stay, because tests and manual checks use them, but they now share the lock of the setup.
+- One finding was wrong (an unsafe cast that can never be reached), so nothing was changed there.
+
+**Checked in the browser with a pretend Microsoft:** the whole setup still works. Another page on `localhost` tried to start
+a setup, replace the token, clean up and embed our page with the admin signed in, and all of it was refused.
+
+**Known limits, not fixed:**
+- A new setup run ends the old SCIM token at once, so a failed re-run can interrupt a sync that worked.
+- Only the first 100 assignments of an app are read. Our own app has one.
+- The error text in `/?authError=` can be written by anyone who makes a link. It is shown as plain text only.
 
 ## Open points
 - If the connection test or saving fails, a job that was already running has the old, invalid token. Running the

@@ -110,3 +110,21 @@ Found in Microsoft's Graph v1.0 reference. The live result of 2026-12-30 is give
 - **Verified:** the missing switch was seen in the portal on 2026-12-30/31; the new place comes from Microsoft's pages on
   attribute mappings and scoping filters. **Live (2026-12-31):** after an automatic setup, the portal shows there "Enabled"
   for users and "Disabled" for groups, so switching groups off through Graph works.
+
+## After Step 10: problems that only a separate review found
+Neither the development nor its tests found these. A second AI tool did, on 2026-12-31. All are fixed, and the first four
+are covered by automated tests that failed before the fix.
+- **The tunnel. Assumed:** it is enough that `/api` needs a sign-in. **Actually:** the page and the sign-in were public as
+  well, and every visit to `/auth/login` used some memory. **Fix:** through the tunnel, only the SCIM receiver answers.
+- **Requests from other pages (CSRF). Assumed:** the cookie setting `SameSite=Lax` is enough. **Actually:** browsers treat
+  all ports of `localhost` as the same site, so another local page could have started a setup or replaced the token.
+  **Fix:** changes need a header that other pages cannot send.
+- **Embedding our page. Assumed:** a security policy inside the page covers everything. **Actually:** browsers ignore its
+  rule against embedding (`frame-ancestors`) there. **Fix:** the server sends the policy and three more headers.
+- **The lock. Known, but left open:** single steps and a new token were possible during a setup. **Fix:** same lock.
+- **Old data on the page:** if the sign-in ended during a setup, the steps disappeared but the old resources stayed.
+  **Fix:** everything is cleared together. Checked by hand in the browser.
+- **Too many requests:** if the browser's clock was ahead, the page asked for the sign-in status every second.
+  **Fix:** at most every 10 seconds. Checked by hand in the browser.
+- **Lesson:** our tests checked what we had thought of. A review by someone else, also another AI, asks other questions. But
+  each finding has to be checked: one of them was wrong, and several were rated too high.

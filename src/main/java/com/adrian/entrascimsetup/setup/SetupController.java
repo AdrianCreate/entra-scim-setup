@@ -1,14 +1,17 @@
 package com.adrian.entrascimsetup.setup;
 
 import com.adrian.entrascimsetup.scim.ScimTokenService;
+import com.adrian.entrascimsetup.scim.ScimTokenService.GeneratedToken;
 import com.adrian.entrascimsetup.scim.ScimTokenService.TokenMetadata;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Runs single setup steps. These change the tenant. */
+/** Runs single setup steps. Those that change the tenant or the token are refused while a setup is running. */
 @RestController
 class SetupController {
 
@@ -37,13 +40,13 @@ class SetupController {
 
     @PostMapping("/api/entra/steps/app")
     EnterpriseAppResult findOrCreateApp() {
-        return enterpriseApps.findOrCreate();
+        return orchestrator.whileIdle(enterpriseApps::findOrCreate);
     }
 
     /** Also finds or creates the app, so this step can be run on its own. */
     @PostMapping("/api/entra/steps/group-assignment")
     GroupAssignmentResult assignGroup() {
-        return groups.ensureGroupIsAssigned(enterpriseApps.findOrCreate());
+        return orchestrator.whileIdle(() -> groups.ensureGroupIsAssigned(enterpriseApps.findOrCreate()));
     }
 
     /**
@@ -52,10 +55,19 @@ class SetupController {
      */
     @PostMapping("/api/entra/steps/provisioning-job")
     ProvisioningJobResponse setUpProvisioningJob() {
-        provisioning.requirePublicAddress();
-        EnterpriseAppResult app = enterpriseApps.requireExisting();
-        String token = scimTokens.generateAndActivate().token();
-        return new ProvisioningJobResponse(provisioning.setUp(app, token), scimTokens.getTokenMetadata());
+        return orchestrator.whileIdle(() -> {
+            provisioning.requirePublicAddress();
+            EnterpriseAppResult app = enterpriseApps.requireExisting();
+            String token = scimTokens.generateAndActivate().token();
+            return new ProvisioningJobResponse(provisioning.setUp(app, token), scimTokens.getTokenMetadata());
+        });
+    }
+
+    /** Shows the new token this one time. The previous token stops working. */
+    @PostMapping("/api/scim/token/generate")
+    ResponseEntity<GeneratedToken> generateToken() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(orchestrator.whileIdle(scimTokens::generateAndActivate));
     }
 
     @PostMapping("/api/entra/steps/provision-on-demand")

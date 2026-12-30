@@ -58,8 +58,8 @@ class DashboardTest {
     void theScriptKeepsTheSecurityRules() throws Exception {
         assertThat(read("/app.js")).doesNotContain("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write",
                 "localStorage", "sessionStorage", "document.cookie", "console.", "eval(");
+        assertThat(read("/app.js")).contains("'X-Requested-With'");
         assertThat(read("/index.html"))
-                .contains("script-src 'self'")
                 .doesNotContainPattern("<script(?![^>]*src=)")
                 .doesNotContainPattern("\\son[a-z]+=");
     }
