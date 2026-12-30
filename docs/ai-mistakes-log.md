@@ -21,3 +21,18 @@
   applications and service principals. `entra.scopes` stays unchanged.
 - **Verified:** in the Graph v1.0 permissions reference and the permission table of each call. Live on
   2026-12-30, creating and deleting the app worked with `Application.ReadWrite.All`.
+
+## Step 6: who a domain-only membership rule includes
+- **Assumed:** (in the step's plan) `user.userPrincipalName -endsWith "@<domain>"` selects our test users.
+- **Actually:** it selects every account of that domain, including other people's in the shared tenant. With
+  an empty `SCIM_TARGET_DOMAIN` it would end in `"@"`, which is not a usable condition. The rule now also
+  requires the name to start with our prefix.
+- **Verified:** by reasoning and offline tests of the request we send. Live on 2026-12-30, the
+  group with the new rule contained only `adrian-test-user`.
+
+## Step 6: the "default access" role is not a general fallback
+- **Assumed:** (in the step's plan) role ID `00000000-0000-0000-0000-000000000000` works whenever no role fits.
+- **Actually:** Microsoft documents it only for apps that declare no roles at all. If an app has only
+  `msiam_access` or disabled roles, Graph may refuse it. We still try it, and would show Graph's error.
+- **Verified:** in the Graph v1.0 `appRoleAssignment` reference. Our real app has a `User` role, so this
+  case has not come up live.

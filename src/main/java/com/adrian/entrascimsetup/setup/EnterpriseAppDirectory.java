@@ -70,8 +70,8 @@ public class EnterpriseAppDirectory {
         return text.replace("'", "''");
     }
 
-    /** "No list" must not be mistaken for "nothing found", or we would create a duplicate app. */
-    private static <T> List<T> requireList(List<T> value) {
+    /** "No list" must not be mistaken for "nothing found", or we would create a duplicate. */
+    static <T> List<T> requireList(List<T> value) {
         if (value == null) {
             throw new SetupStepException(HttpStatus.BAD_GATEWAY, "unexpected_response",
                     "Microsoft Graph answered a search without a result list.", null);

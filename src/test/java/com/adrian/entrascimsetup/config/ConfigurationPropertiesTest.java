@@ -72,7 +72,7 @@ class ConfigurationPropertiesTest {
                     "fake-tenant", "fake-client", FAKE_SECRET, "https://setup.invalid/callback",
                     "https://login.microsoftonline.com",
                     List.of("User.Read", "Organization.Read.All", "Application.ReadWrite.All",
-                            "Group.ReadWrite.All", "Synchronization.ReadWrite.All"),
+                            "Group.ReadWrite.All", "AppRoleAssignment.ReadWrite.All", "Synchronization.ReadWrite.All"),
                     "8adf8e6e-67b2-4cf2-a259-e3dc5476c621"));
             assertThat(context.getBean(GraphProperties.class))
                     .isEqualTo(new GraphProperties("https://graph.invalid/v1.0"));
@@ -139,6 +139,12 @@ class ConfigurationPropertiesTest {
     void usesDefaultPrefixWhenPropertyIsAbsent() {
         new ApplicationContextRunner().withUserConfiguration(PrefixOnlyConfig.class).run(context ->
                 assertThat(context.getBean(AppProperties.class).resourcePrefix()).isEqualTo("adrian-"));
+    }
+
+    @Test
+    void targetDomainMayStartWithAnAtSign() {
+        requiredOnly.withPropertyValues("SCIM_TARGET_DOMAIN=@example.com").run(context ->
+                assertThat(context.getBean(ScimProperties.class).targetDomain()).isEqualTo("example.com"));
     }
 
     @Test

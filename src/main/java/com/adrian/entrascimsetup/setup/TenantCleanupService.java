@@ -13,6 +13,7 @@ import com.adrian.entrascimsetup.setup.CleanupSummary.Item;
 import com.adrian.entrascimsetup.setup.CleanupSummary.Outcome;
 import com.adrian.entrascimsetup.setup.EnterpriseAppDirectory.Application;
 import com.adrian.entrascimsetup.setup.EnterpriseAppDirectory.ServicePrincipal;
+import com.adrian.entrascimsetup.setup.GroupDirectory.Group;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
@@ -20,26 +21,30 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * Deletes the SCIM app that {@link EnterpriseAppService} creates, including duplicates of it.
- * Every object is checked with the name and appId that Graph returned for it, never with expected ones.
+ * Deletes the SCIM app and group that the setup creates, including duplicates of them. The group's
+ * assignment disappears with them. Every object is checked with the name and appId that Graph returned
+ * for it, never with expected ones.
  *
- * <p>Microsoft keeps deleted applications for 30 days, so they can still be restored.
+ * <p>Microsoft keeps deleted applications and groups for 30 days, so they can still be restored.
  */
 @Service
 class TenantCleanupService {
 
     private static final Logger log = LoggerFactory.getLogger(TenantCleanupService.class);
 
-    private final EnterpriseAppDirectory directory;
+    private final EnterpriseAppDirectory apps;
+    private final GroupDirectory groups;
     private final MicrosoftGraphClient graph;
     private final GraphRetryExecutor retry;
     private final RetryProperties policies;
     private final ResourceNamingGuard guard;
     private final EntraProperties entra;
 
-    TenantCleanupService(EnterpriseAppDirectory directory, MicrosoftGraphClient graph, GraphRetryExecutor retry,
-                         RetryProperties policies, ResourceNamingGuard guard, EntraProperties entra) {
-        this.directory = directory;
+    TenantCleanupService(EnterpriseAppDirectory apps, GroupDirectory groups, MicrosoftGraphClient graph,
+                         GraphRetryExecutor retry, RetryProperties policies, ResourceNamingGuard guard,
+                         EntraProperties entra) {
+        this.apps = apps;
+        this.groups = groups;
         this.graph = graph;
         this.retry = retry;
         this.policies = policies;
@@ -48,26 +53,34 @@ class TenantCleanupService {
     }
 
     CleanupSummary cleanUp() {
-        String name = guard.prefixed(EnterpriseAppService.BASE_NAME);
-        // Search for both first: one of the two may be left over from an earlier, interrupted cleanup.
+        String appName = guard.prefixed(EnterpriseAppService.BASE_NAME);
+        String groupName = guard.prefixed(GroupAndAssignmentService.BASE_NAME);
+        // Search for everything first: parts may be left over from an earlier, interrupted cleanup.
         List<Application> applications = retry.execute("find applications to delete", policies.standard(),
-                () -> directory.findApplications(name));
+                () -> apps.findApplications(appName));
         List<ServicePrincipal> servicePrincipals = retry.execute("find service principals to delete",
-                policies.standard(), () -> directory.findServicePrincipals(name));
+                policies.standard(), () -> apps.findServicePrincipals(appName));
+        List<Group> foundGroups = retry.execute("find groups to delete", policies.standard(),
+                () -> groups.findGroups(groupName));
 
         List<Item> items = new ArrayList<>();
         for (Application app : applications) {
-            items.add(delete("application", "/applications/{id}", app.id(), app.appId(), app.displayName(), name));
+            items.add(delete("application", "/applications/{id}", app.id(), app.appId(), app.displayName(),
+                    reasonNotToDeleteApp(app.appId(), app.displayName(), appName)));
         }
         for (ServicePrincipal sp : servicePrincipals) {
-            items.add(delete("servicePrincipal", "/servicePrincipals/{id}",
-                    sp.id(), sp.appId(), sp.displayName(), name));
+            items.add(delete("servicePrincipal", "/servicePrincipals/{id}", sp.id(), sp.appId(), sp.displayName(),
+                    reasonNotToDeleteApp(sp.appId(), sp.displayName(), appName)));
+        }
+        for (Group group : foundGroups) {
+            items.add(delete("group", "/groups/{id}", group.id(), null, group.displayName(),
+                    reasonNotToDelete(group.displayName(), groupName)));
         }
         return new CleanupSummary(items.stream().noneMatch(item -> item.outcome() == Outcome.FAILED), items);
     }
 
-    private Item delete(String type, String path, String id, String appId, String displayName, String targetName) {
-        String refusal = reasonNotToDelete(appId, displayName, targetName);
+    /** @param refusal why the object must stay, or null if it may be deleted */
+    private Item delete(String type, String path, String id, String appId, String displayName, String refusal) {
         if (refusal != null) {
             log.warn("Cleanup skipped {} {}: {}", type, id, refusal);
             return new Item(type, id, appId, displayName, Outcome.SKIPPED, refusal);
@@ -91,22 +104,22 @@ class TenantCleanupService {
         }
     }
 
-    /** @return null if the object may be deleted */
-    private String reasonNotToDelete(String appId, String displayName, String targetName) {
+    private String reasonNotToDelete(String displayName, String targetName) {
         try {
             guard.requireAllowed(displayName);
         } catch (UnsafeResourceNameException e) {
             return e.getMessage();
         }
+        return targetName.equals(displayName) ? null : "Its name is not exactly '" + targetName + "'";
+    }
+
+    private String reasonNotToDeleteApp(String appId, String displayName, String targetName) {
         if (appId == null || appId.isBlank()) {
             return "It has no appId, so we cannot rule out that it is the app used for sign-in";
         }
         if (entra.clientId().equalsIgnoreCase(appId)) {
             return "It is the app registration used for sign-in (ENTRA_CLIENT_ID)";
         }
-        if (!targetName.equals(displayName)) {
-            return "Its name is not exactly '" + targetName + "'";
-        }
-        return null;
+        return reasonNotToDelete(displayName, targetName);
     }
 }

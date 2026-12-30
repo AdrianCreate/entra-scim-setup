@@ -10,7 +10,6 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -18,43 +17,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.adrian.entrascimsetup.MockMicrosoft;
 import java.net.SocketTimeoutException;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** Only requests announced with {@code expect} are allowed: any other call, such as an unwanted delete, fails. */
-@SpringBootTest(properties = {
-        "app.resource-prefix=adrian-",
-        "entra.tenant-id=test-tenant",
-        "entra.client-id=" + SetupControllerTest.SIGN_IN_APP_ID,
-        "entra.client-secret=test-secret",
-        "entra.redirect-uri=http://localhost:8080/auth/callback",
-        "entra.non-gallery-template-id=template-1",
-        "graph.base-url=https://graph.invalid/v1.0",
-        "scim.public-base-url=https://scim.invalid",
-        "scim.target-domain="
-})
-@AutoConfigureMockMvc
-@Import(MockMicrosoft.class)
-class SetupControllerTest {
+class SetupControllerTest extends SetupEndpointTestBase {
 
-    static final String SIGN_IN_APP_ID = "sign-in-app-id";
-
-    private static final String SEARCH_SPS =
-            "/servicePrincipals?$filter=displayName%20eq%20'adrian-scim-app'&$select=id,appId,displayName,appRoles";
     private static final String SEARCH_APPS =
             "/applications?$filter=displayName%20eq%20'adrian-scim-app'&$select=id,appId,displayName";
     private static final String TEMPLATE = "/applicationTemplates/template-1";
@@ -62,28 +35,7 @@ class SetupControllerTest {
     private static final String READ_SP = "/servicePrincipals/sp-1?$select=id,appId,displayName,appRoles";
     private static final String READ_APP = "/applications(appId='app-id-1')?$select=id,appId,displayName";
 
-    private static final String OUR_SP = """
-            {"id": "sp-1", "appId": "app-id-1", "displayName": "adrian-scim-app", "appRoles": [
-              {"id": "role-b", "value": null, "displayName": "msiam_access", "isEnabled": true,
-               "allowedMemberTypes": ["User"]},
-              {"id": "role-a", "value": null, "displayName": "User", "isEnabled": true,
-               "allowedMemberTypes": ["User"]}]}""";
     private static final String OUR_APP = object("app-1", "app-id-1", "adrian-scim-app");
-
-    @Autowired
-    private MockMvc mvc;
-    @Autowired
-    private MockRestServiceServer microsoft;
-
-    @BeforeEach
-    void reset() {
-        microsoft.reset();
-    }
-
-    @AfterEach
-    void allExpectedCallsWereMade() {
-        microsoft.verify();
-    }
 
     // ---- find or create ----
 
@@ -243,6 +195,7 @@ class SetupControllerTest {
 
     @Test
     void cleanupDeletesTheAppAndAcceptsThatTheServicePrincipalWentWithIt() throws Exception {
+        expect(HttpMethod.GET, SEARCH_GROUPS, found());
         expect(HttpMethod.GET, SEARCH_APPS, found(OUR_APP));
         expect(HttpMethod.GET, SEARCH_SPS, found(OUR_SP));
         expect(HttpMethod.DELETE, "/applications/app-1", withNoContent());
@@ -258,6 +211,7 @@ class SetupControllerTest {
 
     @Test
     void cleanupDeletesALeftoverServicePrincipal() throws Exception {
+        expect(HttpMethod.GET, SEARCH_GROUPS, found());
         expect(HttpMethod.GET, SEARCH_APPS, found());
         expect(HttpMethod.GET, SEARCH_SPS, found(OUR_SP));
         expect(HttpMethod.DELETE, "/servicePrincipals/sp-1", withNoContent());
@@ -267,6 +221,7 @@ class SetupControllerTest {
 
     @Test
     void cleanupWithNothingToDeleteSucceeds() throws Exception {
+        expect(HttpMethod.GET, SEARCH_GROUPS, found());
         expect(HttpMethod.GET, SEARCH_APPS, found());
         expect(HttpMethod.GET, SEARCH_SPS, found());
 
@@ -277,6 +232,7 @@ class SetupControllerTest {
 
     @Test
     void cleanupNeverDeletesTheSignInApp() throws Exception {
+        expect(HttpMethod.GET, SEARCH_GROUPS, found());
         expect(HttpMethod.GET, SEARCH_APPS, found(object("app-7", SIGN_IN_APP_ID, "adrian-scim-app")));
         expect(HttpMethod.GET, SEARCH_SPS, found(
                 object("sp-7", SIGN_IN_APP_ID.toUpperCase(), "adrian-scim-app"),
@@ -295,6 +251,7 @@ class SetupControllerTest {
      */
     @Test
     void cleanupNeverDeletesObjectsWithoutOurExactName() throws Exception {
+        expect(HttpMethod.GET, SEARCH_GROUPS, found());
         expect(HttpMethod.GET, SEARCH_APPS, found(
                 object("app-9", "app-id-9", "scim-app"),
                 object("app-8", "app-id-8", "Adrian-scim-app"),
@@ -309,6 +266,7 @@ class SetupControllerTest {
 
     @Test
     void cleanupReportsAFailureAndStillTriesTheRest() throws Exception {
+        expect(HttpMethod.GET, SEARCH_GROUPS, found());
         expect(HttpMethod.GET, SEARCH_APPS, found(OUR_APP));
         expect(HttpMethod.GET, SEARCH_SPS, found(OUR_SP));
         expect(HttpMethod.DELETE, "/applications/app-1", error(403, "Authorization_RequestDenied"));
@@ -337,24 +295,6 @@ class SetupControllerTest {
                 .andExpect(status().isOk());
     }
 
-    private void expect(HttpMethod method, String path, ResponseCreator response) {
-        microsoft.expect(requestTo("https://graph.invalid/v1.0" + path))
-                .andExpect(method(method))
-                .andRespond(response);
-    }
-
-    private static ResponseCreator json(String body) {
-        return withSuccess(body, MediaType.APPLICATION_JSON);
-    }
-
-    private static ResponseCreator found(String... objects) {
-        return json("{\"value\": [" + String.join(",", objects) + "]}");
-    }
-
-    private static String object(String id, String appId, String displayName) {
-        return "{\"id\": \"%s\", \"appId\": \"%s\", \"displayName\": \"%s\"}".formatted(id, appId, displayName);
-    }
-
     private static ResponseCreator template(String provisioningType) {
         return json("{\"id\": \"template-1\", \"displayName\": \"Custom\", \"supportedProvisioningTypes\": [\"%s\"]}"
                 .formatted(provisioningType));
@@ -363,10 +303,5 @@ class SetupControllerTest {
     private static ResponseCreator createdApp() {
         return withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
                 .body("{\"application\": " + OUR_APP + ", \"servicePrincipal\": " + OUR_SP + "}");
-    }
-
-    private static ResponseCreator error(int status, String code) {
-        return withStatus(HttpStatus.valueOf(status)).header("request-id", "req-1")
-                .body("{\"error\": {\"code\": \"%s\", \"message\": \"some message\"}}".formatted(code));
     }
 }

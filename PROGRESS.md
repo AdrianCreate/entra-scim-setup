@@ -3,7 +3,7 @@
 What is done, why it was done that way, and what comes next. Updated after every milestone.
 Related: [recon notes](docs/recon-notes.md), [AI mistakes log](docs/ai-mistakes-log.md).
 
-**Now:** Step 5 works in the test tenant. Next: commit it, then start Step 6 (group and assignment).
+**Now:** Step 6 works in the test tenant. Next: commit it, then start Step 7 (SCIM receiver, token and tunnel).
 
 | Step | Status | Commit |
 |---|---|---|
@@ -12,8 +12,8 @@ Related: [recon notes](docs/recon-notes.md), [AI mistakes log](docs/ai-mistakes-
 | 2. Graph client and error classifier | Done | `571d229` |
 | 3. Bounded retries | Done | `261bf7d` |
 | 4. Admin sign-in and smoke test | Done, checked live | `fdb81a9` |
-| 5. Create and clean up the enterprise app | Done, checked live | not committed yet |
-| 6. Group and assignment | Planned | |
+| 5. Create and clean up the enterprise app | Done, checked live | `3296d0b` |
+| 6. Group and assignment | Done, checked live | not committed yet |
 | 7. SCIM receiver, token and tunnel | Planned | |
 | 8. Provisioning job | Planned | |
 | 9. Orchestrator, resume and manual fallback | Planned | |
@@ -87,8 +87,28 @@ Related: [recon notes](docs/recon-notes.md), [AI mistakes log](docs/ai-mistakes-
 
 **Still open:** which errors came before the 4th attempt (404, 401 or both). The app's log shows it.
 
+## Step 6: Group and assignment (2026-12-30)
+**Done:** `POST /api/entra/steps/group-assignment` finds or creates the app and `adrian-scim-group`, picks an
+app role and assigns the group to the app. Cleanup now deletes the group too.
+
+**Decisions:**
+- Members are chosen by a rule: the sign-in name starts with `adrian-` **and** ends with
+  `SCIM_TARGET_DOMAIN` (if set). The planned rule used only the domain, which in the shared tenant would
+  also pick up other people's accounts. For a real customer, the domain alone would be right.
+- If Microsoft refuses the rule-based group (no P1 licence), create an ordinary group and warn the admin.
+  A missing permission does not trigger this; it stops with an error.
+- The role is picked from what the app really has: "User" first, else the first enabled user role.
+- An existing group is never changed. If its rule differs, the result contains a warning.
+- Before every attempt to assign, look whether it is already assigned. So retrying is safe here.
+- New permission: `AppRoleAssignment.ReadWrite.All`.
+
+**Checked live (2026-12-30):**
+- First run created and assigned the group; the second run changed nothing and returned the same IDs.
+- The new group was readable on the 1st attempt, while the app in Step 5 needed 4. The delay varies, so
+  waiting must be based on checking, not on a fixed time.
+- The rule works: the group contains only `adrian-test-user`. It was empty at first and filled in the
+  background shortly after (not timed). Later steps must not assume that members are there immediately.
+
 ## Open points
-- Assigning the group needs `AppRoleAssignment.ReadWrite.All`, according to the docs. Add it in Step 6.
 - Where the SCIM token is kept, so that setup can continue after a restart (Step 7 or 9).
-- `SCIM_TARGET_DOMAIN` has no use yet. Find one or remove it.
 - At the end: delete all `adrian-` objects from the tenant, including the sign-in app registration.
