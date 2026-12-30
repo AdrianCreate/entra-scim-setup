@@ -39,19 +39,35 @@ class ResourceCreator {
      */
     <T> T create(String kind, String name, Supplier<T> request) {
         guard.requireAllowed(name);
-        return retry.execute("create " + kind, policies.standard(), () -> {
-            try {
-                return request.get();
-            } catch (GraphApiException e) {
-                Integer status = e.getContext().httpStatus();
-                if (e.getCategory() == GraphErrorCategory.TRANSIENT_INFRA && (status == null || status >= 500)) {
-                    throw new SetupStepException(HttpStatus.BAD_GATEWAY, "create_outcome_unknown",
-                            "It is unclear whether the " + kind + " '" + name + "' was created. Wait a minute, then "
-                                    + "run this step again: it will use the " + kind + " if it exists.", e);
-                }
-                throw e;
+        return retry.execute("create " + kind, policies.standard(),
+                () -> stopIfOutcomeUnknown(kind, name, request));
+    }
+
+    /**
+     * Like {@link #create}, for something inside an object that may be only seconds old. Until that
+     * object is visible everywhere, Graph answers 404 or an unexplained 401. Then nothing was created,
+     * so trying again is safe.
+     *
+     * @param ownerName name of the object it is created in
+     */
+    <T> T createInNewObject(String kind, String ownerName, Supplier<T> request) {
+        guard.requireAllowed(ownerName);
+        return retry.executeAfterCreate("create " + kind, policies.postCreate(),
+                () -> stopIfOutcomeUnknown(kind, ownerName, request));
+    }
+
+    private static <T> T stopIfOutcomeUnknown(String kind, String name, Supplier<T> request) {
+        try {
+            return request.get();
+        } catch (GraphApiException e) {
+            Integer status = e.getContext().httpStatus();
+            if (e.getCategory() == GraphErrorCategory.TRANSIENT_INFRA && (status == null || status >= 500)) {
+                throw new SetupStepException(HttpStatus.BAD_GATEWAY, "create_outcome_unknown",
+                        "It is unclear whether the " + kind + " for '" + name + "' was created. Wait a minute, then "
+                                + "run this step again: it will use the " + kind + " if it exists.", e);
             }
-        });
+            throw e;
+        }
     }
 
     /**

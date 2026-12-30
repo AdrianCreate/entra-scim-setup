@@ -11,6 +11,7 @@ import java.net.InetSocketAddress;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -108,6 +109,23 @@ class GraphClientConfigurationTest {
 
         assertThat(e.getContext().httpStatus()).isEqualTo(302);
         assertThat(followed).hasValue(0);
+    }
+
+    /** Graph answers 411 if the length is missing, which happens with HTTP/2 (docs/ai-mistakes-log.md). */
+    @Test
+    void requestsWithoutABodyStateTheirLengthAndNeverUseHttp2() {
+        Map<String, String> received = new ConcurrentHashMap<>();
+        server.createContext("/start", exchange -> {
+            exchange.getRequestHeaders().forEach((name, values) -> received.put(name, values.getFirst()));
+            exchange.sendResponseHeaders(204, -1);
+            exchange.close();
+        });
+
+        clientFor("http://127.0.0.1:" + server.getAddress().getPort(), Duration.ofSeconds(10))
+                .post("/start", null, Void.class);
+
+        assertThat(received).containsEntry("Content-length", "0");
+        assertThat(received).as("no attempt to switch to HTTP/2").doesNotContainKey("Upgrade");
     }
 
     private static MicrosoftGraphClient clientFor(String baseUrl, Duration readTimeout) {

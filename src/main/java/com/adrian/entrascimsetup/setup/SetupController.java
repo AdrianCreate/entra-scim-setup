@@ -1,7 +1,11 @@
 package com.adrian.entrascimsetup.setup;
 
+import com.adrian.entrascimsetup.scim.ScimTokenService;
+import com.adrian.entrascimsetup.scim.ScimTokenService.TokenMetadata;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Runs single setup steps. These change the tenant. */
@@ -10,13 +14,25 @@ class SetupController {
 
     private final EnterpriseAppService enterpriseApps;
     private final GroupAndAssignmentService groups;
+    private final ProvisioningJobService provisioning;
+    private final ScimTokenService scimTokens;
     private final TenantCleanupService cleanup;
 
     SetupController(EnterpriseAppService enterpriseApps, GroupAndAssignmentService groups,
+                    ProvisioningJobService provisioning, ScimTokenService scimTokens,
                     TenantCleanupService cleanup) {
         this.enterpriseApps = enterpriseApps;
         this.groups = groups;
+        this.provisioning = provisioning;
+        this.scimTokens = scimTokens;
         this.cleanup = cleanup;
+    }
+
+    /** Describes the token, but does not contain it. */
+    record ProvisioningJobResponse(ProvisioningJobResult provisioningJob, TokenMetadata scimToken) {
+    }
+
+    record OnDemandRequest(String userObjectId) {
     }
 
     @PostMapping("/api/entra/steps/app")
@@ -28,6 +44,28 @@ class SetupController {
     @PostMapping("/api/entra/steps/group-assignment")
     GroupAssignmentResult assignGroup() {
         return groups.ensureGroupIsAssigned(enterpriseApps.findOrCreate());
+    }
+
+    /**
+     * Gives Entra a new SCIM token on every run, because we cannot read the old one. That ends the old
+     * token at once, so everything that can be checked first is checked first.
+     */
+    @PostMapping("/api/entra/steps/provisioning-job")
+    ProvisioningJobResponse setUpProvisioningJob() {
+        provisioning.requirePublicAddress();
+        EnterpriseAppResult app = enterpriseApps.requireExisting();
+        String token = scimTokens.generateAndActivate().token();
+        return new ProvisioningJobResponse(provisioning.setUp(app, token), scimTokens.getTokenMetadata());
+    }
+
+    @PostMapping("/api/entra/steps/provision-on-demand")
+    OnDemandResult provisionOnDemand(@RequestBody OnDemandRequest request) {
+        String userId = request.userObjectId();
+        if (userId == null || !userId.matches("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")) {
+            throw new SetupStepException(HttpStatus.BAD_REQUEST, "invalid_user_id",
+                    "userObjectId must be the Object ID of a user, as shown in the Entra portal.", null);
+        }
+        return provisioning.provisionUserOnDemand(enterpriseApps.requireExisting(), userId);
     }
 
     @DeleteMapping("/api/entra/cleanup")

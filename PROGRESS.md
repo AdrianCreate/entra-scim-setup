@@ -3,7 +3,7 @@
 What is done, why it was done that way, and what comes next. Updated after every milestone.
 Related: [recon notes](docs/recon-notes.md), [AI mistakes log](docs/ai-mistakes-log.md).
 
-**Now:** Step 7 works through the tunnel. Next: commit it, then start Step 8 (provisioning job).
+**Now:** Step 8 works: Entra created `adrian-test-user` in our app. Next: commit it and start Step 9 (orchestrator, resume and manual fallback).
 
 | Step | Status | Commit |
 |---|---|---|
@@ -14,8 +14,8 @@ Related: [recon notes](docs/recon-notes.md), [AI mistakes log](docs/ai-mistakes-
 | 4. Admin sign-in and smoke test | Done, checked live | `fdb81a9` |
 | 5. Create and clean up the enterprise app | Done, checked live | `3296d0b` |
 | 6. Group and assignment | Done, checked live | `684e515` |
-| 7. SCIM receiver, token and tunnel | Done, checked live | not committed yet |
-| 8. Provisioning job | Planned | |
+| 7. SCIM receiver, token and tunnel | Done, checked live | `6a0526c` |
+| 8. Provisioning job | Done, checked live | not committed yet |
 | 9. Orchestrator, resume and manual fallback | Planned | |
 | 10. UI | Planned | |
 | 11. Final live run, README and demo | Planned | |
@@ -130,9 +130,43 @@ and create the secret token with `POST /api/scim/token/generate`.
 - With the token, a test user was created (201), deactivated with `"False"` as text (200) and deleted (204).
 - Entra itself has not called the receiver yet. That happens in Step 8.
 
+## Step 8: Provisioning job (2026-12-30)
+**Done:** `POST /api/entra/steps/provisioning-job` finds or creates the job, gives Entra our address and a new token,
+lets Entra test the connection, switches off groups and starts the job.
+`POST /api/entra/steps/provision-on-demand` sends one user immediately instead of waiting for the next run.
+
+**Decisions:**
+- Tell Entra explicitly to send only assigned users (`SyncAll` = false). In the shared tenant, the other setting
+  would send us everybody.
+- Let Entra test the connection first, then save the address and token, then start the job. If the test fails,
+  nothing is saved. (Saving first and testing the saved values failed live with `CredentialsMissing`.)
+- Also start a job that is in quarantine. That can happen when the tunnel or token changed, and starting clears it.
+- Edit Microsoft's schema instead of writing our own, so everything we do not know stays unchanged.
+- Every run creates a new SCIM token, because we keep only a hash of the old one and cannot send it again.
+- No new permission: `Synchronization.ReadWrite.All` was already requested in Step 4.
+- Use HTTP/1.1 for Graph. With HTTP/2, Java does not state that an empty request has length 0, and Graph refused
+  the start request with `411 Length Required`. The offline tests could not show this, because they replace the
+  HTTP layer.
+
+**Checked live (2026-12-30):**
+- **The whole chain works.** Entra tested the connection, then searched for `adrian-test-user`, did not find it, and
+  created it in our app. Its requests arrived within one second.
+- The portal shows the scope "Sync only assigned users and groups", so `SyncAll` = false does what we want.
+- The connection test only searched for a user with a random ID. Entra did not ask for groups.
+- `externalId` contained the user's nickname, not Entra's Object ID.
+- After a restart our app had forgotten the user. Entra noticed and created `adrian-test-user` again, with a new ID.
+- It took three runs. The first two failed at the connection test and at the start; both causes are fixed.
+
+**Known limit:** Entra's answer to the on-demand request contains the name of a Microsoft class where the result should
+be. So our app reports "Unknown" and points to `/api/scim/users`, which shows whether the user arrived. Step 9 should
+therefore judge success by what our receiver got, not by this answer.
+
+**Not seen yet:** the automatic 40-minute run and a real deactivation.
+
 ## Open points
-- Groups are not supported (`/scim/v2/Groups` answers 404). Microsoft's guide says Entra may also look for a group
-  during its connection test. In Step 8, turn group provisioning off or add minimal support.
+- If the connection test or saving fails, a job that was already running has the old, invalid token. Running the
+  step again fixes it.
+- Groups are not supported (`/scim/v2/Groups` answers 404). Step 8 switches them off in the job.
 - After a restart, the token and the received users are gone, and a quick tunnel gets a new address each time it
   starts. During Step 8, keep both running.
 - Where the SCIM token is kept, so that setup can continue after a restart (Step 7 or 9).

@@ -27,7 +27,9 @@ class GraphClientConfiguration {
 
     static RestClient createRestClient(Duration connectTimeout, Duration readTimeout) {
         // Never follow redirects, so the access token is only ever sent to the configured Graph host.
+        // HTTP/1.1, because with HTTP/2 Java omits the length of an empty body and Graph refuses that (411).
         HttpClient httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(connectTimeout)
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();

@@ -12,6 +12,7 @@ import com.adrian.entrascimsetup.setup.EnterpriseAppDirectory.ServicePrincipal;
 import com.adrian.entrascimsetup.setup.ResourceCreator.Ready;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -57,6 +58,16 @@ class EnterpriseAppService {
 
     /** Synchronized, so that clicking twice cannot create two apps. */
     synchronized EnterpriseAppResult findOrCreate() {
+        return find().orElseGet(() -> create(guard.prefixed(BASE_NAME)));
+    }
+
+    /** For later steps, which make no sense without the app and its assigned group. */
+    EnterpriseAppResult requireExisting() {
+        return find().orElseThrow(() -> new SetupStepException(HttpStatus.CONFLICT, "app_missing",
+                "The enterprise app does not exist yet. Run POST /api/entra/steps/group-assignment first.", null));
+    }
+
+    private Optional<EnterpriseAppResult> find() {
         String name = guard.prefixed(BASE_NAME);
         List<ServicePrincipal> matches = retry.execute("find app by name", policies.standard(),
                         () -> directory.findServicePrincipals(name)).stream()
@@ -68,7 +79,7 @@ class EnterpriseAppService {
                     "Found %d enterprise apps named '%s', so it is unclear which one to use. Service principal IDs: %s"
                             .formatted(matches.size(), name, matches.stream().map(ServicePrincipal::id).toList()), null);
         }
-        return matches.isEmpty() ? create(name) : reuse(matches.getFirst());
+        return matches.stream().findFirst().map(this::reuse);
     }
 
     private EnterpriseAppResult reuse(ServicePrincipal existing) {

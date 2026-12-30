@@ -50,3 +50,43 @@
 - **Lesson:** keep the tunnel running, because every restart gives a new address and starts the wait again. Before
   opening the address, check it with `Resolve-DnsName <address> -Server kevin.ns.cloudflare.com -DnsOnly`. Opening
   it too early can make the computer remember "not found"; `ipconfig /flushdns` clears that.
+
+## Step 8: details of the provisioning API that differ from the plan
+Found in Microsoft's Graph v1.0 reference. The live result of 2026-12-30 is given where there is one.
+- **Switching off groups. Assumed:** a synchronization rule has an `enabled` field. **Actually:** the field is on the
+  object mappings inside the rule.
+- **Who is sent. Assumed:** address and token are all that has to be saved. **Actually:** a third value, `SyncAll`,
+  decides between all users and only assigned ones. We save `false`. Microsoft's text says the value is
+  "generally True" for apps, although its own example uses `false`. **Live:** with `false`, the portal shows
+  "Sync only assigned users and groups".
+- **Starting. Assumed:** a job whose schedule is `Active` needs no start. **Actually:** it can still be in quarantine,
+  which is a separate status, and `start` clears it.
+- **On-demand answer. Assumed:** it has `statusCode`, `description` and `steps`. **Actually:** it has a `key` and a
+  `value`, both texts that contain JSON. **Live (2026-12-30):** the user was created, but `key` was only the text
+  `Microsoft.ActiveDirectory.Connector.DataContracts.ProvisioningLogs.StatusInfo`, with no result in it. It looks like
+  a bug at Microsoft (a class name instead of the contents); we found no documentation of it. We report "Unknown" and
+  point to the users our receiver got.
+
+## Step 8: testing the saved credentials right after saving them
+- **Assumed:** after `PUT .../synchronization/secrets`, `validateCredentials` with `useSavedCredentials: true` checks
+  the values just saved.
+- **Actually:** saving succeeded, but the test directly after it failed with `400 CredentialsMissing`. The cause is not
+  confirmed; a delay before saved values are visible is likely. Our error message also wrongly blamed the tunnel.
+- **Fix:** follow the order in Microsoft's provisioning API tutorial: send the address and token with
+  `validateCredentials`, and save them only if that works.
+- **Verified:** live on 2026-12-30. The first order failed; with the new one, test and saving both succeeded.
+
+## Step 8: starting the job failed with 411 Length Required
+- **Assumed:** a POST without a body works through Java's HTTP client like any other request.
+- **Actually:** Java's client uses HTTP/2 by default and then does not send `Content-Length: 0`. Microsoft's server
+  refuses such a request with an HTML page and status 411, before Graph even sees it. `start` is our only request
+  without a body, so nothing else was affected. Our tests replace the HTTP layer and could not notice it.
+- **Fix:** the client now uses HTTP/1.1, which sends the length. A new test checks the real request headers.
+- **Verified:** reproduced on 2026-12-30 with an anonymous request and a made-up ID: 411 over HTTP/2, but the normal
+  "not signed in" answer (401) over HTTP/1.1. With the fix, the job started live.
+
+## Step 8: what externalId contains
+- **Assumed:** (in a code comment) `externalId` is Entra's ID for the user.
+- **Actually:** Entra sent `adrian-test-user`, not the Object ID. By default, it is filled from the mail nickname, which
+  an admin can change. Our code never relied on it; the comment is corrected.
+- **Verified:** live on 2026-12-30 in the user that Entra created.
