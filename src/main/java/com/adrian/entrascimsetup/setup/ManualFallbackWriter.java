@@ -80,8 +80,9 @@ class ManualFallbackWriter {
                 .formatted(appName()) + "Tenant URL " + scim.endpointUrl() + " and the secret token, select Test "
                 + "Connection, and save.");
         steps.add("In Provisioning -> Properties, check that the scope is 'Sync only assigned users and groups'.");
-        steps.add("In Provisioning -> Attribute mapping, switch off the mapping for groups. "
-                + "This app only accepts users.");
+        steps.add("In Provisioning -> Scoping filters, look at Scope settings -> Groups. If it does not say 'Disabled', "
+                + "select Edit and disable it, because this app only accepts users. The group stays assigned: it "
+                + "decides which users are sent.");
         steps.add("In Provisioning -> Overview, select Start provisioning, unless it is already running.");
     }
 

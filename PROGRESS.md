@@ -3,8 +3,8 @@
 What is done, why it was done that way, and what comes next. Updated after every milestone.
 Related: [recon notes](docs/recon-notes.md), [AI mistakes log](docs/ai-mistakes-log.md).
 
-**Now:** Step 9 works live: one request sets up everything from nothing in 21 seconds. Next: commit it and start
-Step 10 (UI).
+**Now:** Step 10 (the dashboard) works live: setup from nothing, resuming after a failure, and Entra's automatic sync.
+Next: commit it, then Step 11 (final live run, README and demo).
 
 | Step | Status | Commit |
 |---|---|---|
@@ -17,8 +17,8 @@ Step 10 (UI).
 | 6. Group and assignment | Done, checked live | `684e515` |
 | 7. SCIM receiver, token and tunnel | Done, checked live | `6a0526c` |
 | 8. Provisioning job | Done, checked live | `9f59e16` |
-| 9. Orchestrator, resume and manual fallback | Done, checked live | not committed yet |
-| 10. UI | Planned | |
+| 9. Orchestrator, resume and manual fallback | Done, checked live | `3fc1945` |
+| 10. UI | Done, checked live | not committed yet |
 | 11. Final live run, README and demo | Planned | |
 
 ## Step 0: Manual recon (2026-12-29)
@@ -51,8 +51,8 @@ Step 10 (UI).
 **Decisions:**
 - Separate modes for ordinary calls and for calls right after creating something.
 - Stop after three unexplained 401s in a row, because it may be a real sign-in problem.
-  **Open:** this gives up after about 1.5 seconds and may be too strict. The first live
-  run (Step 5) did not hit the limit, but one run is not proof.
+  **Changed in Step 10:** this was too strict for new objects. After creating something, the limit is now
+  eight in a row, about 22 seconds.
 - Time is simulated in tests, so they run instantly.
 
 ## Step 4: Admin sign-in and smoke test (2026-12-30)
@@ -162,7 +162,7 @@ lets Entra test the connection, switches off groups and starts the job.
 be. So our app reports "Unknown" and points to `/api/scim/users`, which shows whether the user arrived. What
 our receiver got is the proof, not this answer.
 
-**Not seen yet:** the automatic 40-minute run and a real deactivation.
+**Seen later, in Step 10:** the automatic sync and a real deactivation by Entra.
 
 ## Step 9: One-click setup, resume and manual fallback (2026-12-30)
 **Done:** `POST /api/entra/setup/run` does all steps in the background: checks, app, group, provisioning job.
@@ -189,14 +189,57 @@ what already exists in Entra, and the remaining steps for doing it by hand.
   retries, this run would have failed.
 - The background thread could use the admin's sign-in.
 
-**Not seen live yet:** a failed run, continuing after it, and following the manual steps in the portal. Offline tests
-cover the first two.
+**Not seen live yet:** a whole setup by hand in the portal. (A failed run and continuing after it were seen in Step 10.
+There, the portal pages for the provisioning steps were also compared with our instructions, and one was corrected.)
 
 **Known limits:**
 - Every start creates a new token. If the run then fails before the last step, a job that worked before has the old
   token, until a later run succeeds or the new token is entered by hand.
 - Runs are kept in memory (the last 20) and are gone after a restart. Starting again still finds everything in Entra.
 - The single-step endpoints and `/api/scim/token/generate` are not blocked during a run.
+
+## Step 10: Dashboard (2026-12-30)
+**Done:** one page at `/` for everything: sign in, run the setup and watch it, see the resources, clean up, get the
+token and manual steps, send a user and see what arrived. Plain HTML, CSS and JavaScript, no build tools.
+After the sign-in, the admin now lands on this page instead of seeing JSON.
+
+**Decisions:**
+- The page itself is public, but contains no data. Everything it shows comes from `/api`, which needs the sign-in.
+- If the sign-in fails, the address only contains Microsoft's error codes. The full text can contain names, and
+  addresses end up in the browser history, so it is only in the app's log.
+- The SCIM token is kept in one variable of the page. A reload forgets it, and then only a new token helps.
+- Texts from the server are inserted as text, never as HTML. As a second lock, the page forbids inline scripts.
+- The browser checks for a new version of the page every time, so nobody uses an old one after an update.
+- After a failed run, a running job is marked in amber: it may still have the previous token.
+- For a single user, the page says in one sentence what our receiver got, such as "was created in our app". Entra's
+  unclear answer is folded away under "Technical details", because it looked like an error although the user had arrived.
+- If our receiver refuses Entra's token, the page says so in red and suggests running the setup again. This was seen live
+  after a new fallback token, which Entra apparently did not have yet.
+
+**Checked in the browser with a pretend Microsoft (2026-12-30):** refused and successful sign-in, setup from nothing,
+failure in the last step and at the first create, a tenant without licence, cleanup, new token, sending a user, and
+the app stopping during a run. HTML hidden in names and error messages was shown as harmless text.
+
+**Live (2026-12-30):** sign-in and progress worked with the real tenant. App and group were created, then the last step
+failed: the app was already readable, but Entra's provisioning service answered three times with an unexplained 401. Our
+limit of three was too low, so it is now eight for new objects. The page also showed an empty error box, because
+Microsoft's message was empty; now it always shows a sentence. The page did open the manual steps and offer a retry.
+
+**Resume works live (2026-12-30):** "Resume / Retry Setup" about four minutes later reused the app and the group, created
+the missing job and succeeded in 8.8 seconds.
+
+**Automatic sync works live (2026-12-30):** without "Provision On Demand", Entra created `adrian-test-user` in our app about
+32 minutes after the job was started. So a successful setup with an empty user table is normal at first.
+
+**Deactivation works live (2026-12-31):** the account of `adrian-test-user` was disabled in Entra, and the next automatic
+sync deactivated the user in our app.
+
+**After a restart (2026-12-31):** Entra first asks for the user by the old ID, gets 404, searches by name and creates the
+user again. So a 404 before a `CREATE` is normal, and the page no longer calls it a refusal.
+
+**From nothing with the longer wait (2026-12-30):** after a restart and a cleanup, the setup succeeded on the first try in
+20.1 seconds. The new app was readable on the 5th attempt. Whether the provisioning service answered 401 again this
+time is not known; the app's log would show it.
 
 ## Open points
 - If the connection test or saving fails, a job that was already running has the old, invalid token. Running the

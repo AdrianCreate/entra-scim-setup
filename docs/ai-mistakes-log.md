@@ -90,3 +90,23 @@ Found in Microsoft's Graph v1.0 reference. The live result of 2026-12-30 is give
 - **Actually:** Entra sent `adrian-test-user`, not the Object ID. By default, it is filled from the mail nickname, which
   an admin can change. Our code never relied on it; the comment is corrected.
 - **Verified:** live on 2026-12-30 in the user that Entra created.
+
+## Step 10: three unexplained 401s in a row do not mean a sign-in problem
+- **Assumed:** a new object may cause one or two `401 UnknownError` answers. After three in a row, about 1.5 seconds, a
+  real sign-in problem is more likely. And once the new app is readable, the other Graph services know it too.
+- **Actually:** the app was readable after 4 attempts and the group was assigned, but reading the app's provisioning jobs
+  then failed three times with `401 UnknownError`. The same sign-in had just worked for the other calls. The message
+  was an empty text, which our page showed as an empty box. That the provisioning service learns about new apps later
+  is our explanation; Microsoft's answer does not say so.
+- **Fix:** eight in a row after creating something, about 22 seconds. A missing or expired sign-in has its own error code
+  and still stops at once. An empty message is replaced by a sentence.
+- **Verified:** the failure was seen live on 2026-12-30 and is reproduced by a test. With the
+  fix, a setup from nothing succeeded live the same day. We did not check whether the 401s occurred again in that run.
+
+## Step 10: where groups are switched off in the portal
+- **Assumed:** (in our manual steps) the group mapping is switched off under Provisioning -> Attribute mapping.
+- **Actually:** in the current portal, that page only lists which fields are sent and has no visible switch. Microsoft's
+  documentation puts the switch under Provisioning -> Scoping filters -> Groups, in the scope settings.
+- **Verified:** the missing switch was seen in the portal on 2026-12-30/31; the new place comes from Microsoft's pages on
+  attribute mappings and scoping filters. **Live (2026-12-31):** after an automatic setup, the portal shows there "Enabled"
+  for users and "Disabled" for groups, so switching groups off through Graph works.

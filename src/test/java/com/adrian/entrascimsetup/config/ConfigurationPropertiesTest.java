@@ -115,7 +115,7 @@ class ConfigurationPropertiesTest {
     void retryPoliciesHaveDefaultsAndPostCreateWaitsLonger() {
         requiredOnly.run(context -> assertThat(context.getBean(RetryProperties.class)).isEqualTo(new RetryProperties(
                 new RetryPolicy(Duration.ofMillis(500), Duration.ofSeconds(5), Duration.ofSeconds(30), 6, 3, 0.2),
-                new RetryPolicy(Duration.ofMillis(500), Duration.ofSeconds(5), Duration.ofSeconds(45), 12, 3, 0.2))));
+                new RetryPolicy(Duration.ofMillis(500), Duration.ofSeconds(5), Duration.ofSeconds(45), 12, 8, 0.2))));
     }
 
     @ParameterizedTest

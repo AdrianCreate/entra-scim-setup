@@ -36,6 +36,9 @@ public class GraphErrorClassifier {
         JsonNode innerError = error.has("innerError") ? error.path("innerError") : error.path("innererror");
         String code = error.path("code").stringValue(null);
         String message = error.isObject() ? error.path("message").stringValue(null) : shorten(body);
+        if (message != null && message.isBlank()) { // seen live with 401 UnknownError
+            message = "Microsoft gave no explanation.";
+        }
         String requestId = headers.getFirst("request-id");
 
         GraphDiagnosticContext context = new GraphDiagnosticContext(

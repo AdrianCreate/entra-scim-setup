@@ -321,6 +321,7 @@ class ProvisioningJobTest extends SetupEndpointTestBase {
             "{\"key\": \"Microsoft.ActiveDirectory.Connector.DataContracts.ProvisioningLogs.StatusInfo\", \"value\": \"{}\"}"
                     + "|Look at /api/scim/users",
             "{\"key\": \"x\", \"value\": \"[\\\"personal data\\\"]\"}|type of value: ARRAY",
+            "{\"key\": \"x\", \"value\": [{\"action\": \"personal data\"}]}|fields in value: [action]",
             "{\"key\": \"{}\", \"value\": \"{\\\"action\\\": \\\"personal data\\\"}\"}|fields in value: [action]"})
     void anUnclearAnswerIsNotCalledSuccessAndSaysWhatWasReceived(String answer, String hint) throws Exception {
         expectOnDemandAnswer(answer);

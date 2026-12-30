@@ -52,7 +52,8 @@ record OnDemandResult(String status, String errorCode, String description, List<
                             + "Look at /api/scim/users and /api/scim/events to see whether the user arrived. "
                             + "Its fields: %s, key: %s, type of value: %s, fields in value: %s").formatted(
                             answer.propertyNames(), key.substring(0, Math.min(key.length(), MAX_QUOTED_LENGTH)),
-                            details.getNodeType(), details.propertyNames()), steps);
+                            details.getNodeType(),
+                            (details.isArray() ? details.path(0) : details).propertyNames()), steps);
         }
         return new OnDemandResult(status, text(outcome.path("details"), "errorCode"),
                 text(outcome.path("details"), "errorMessage"), steps);

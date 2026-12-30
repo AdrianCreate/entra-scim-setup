@@ -218,7 +218,9 @@ class SetupRunTest extends SetupRunTestBase {
                 .andExpect(jsonPath("$.manualFallback.alreadyCompletedSteps", hasSize(0)))
                 .andExpect(jsonPath("$.manualFallback.remainingManualSteps", hasSize(7)))
                 .andExpect(jsonPath("$.manualFallback.remainingManualSteps[0]")
-                        .value(containsString("Create your own application")));
+                        .value(containsString("Create your own application")))
+                .andExpect(jsonPath("$.manualFallback.remainingManualSteps[5]")
+                        .value(containsString("Scope settings -> Groups")));
     }
 
     @Test
@@ -226,7 +228,7 @@ class SetupRunTest extends SetupRunTestBase {
         expectStep(HttpMethod.GET, SEARCH_SPS, found());
         expectStep(HttpMethod.GET, TEMPLATE, template());
         expectStep(HttpMethod.POST, TEMPLATE + "/instantiate", createdApp());
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 8; i++) {
             expectStep(HttpMethod.GET, READ_SP, error(401, "UnknownError"));
         }
 
@@ -235,9 +237,41 @@ class SetupRunTest extends SetupRunTestBase {
         getAsAdmin(LATEST)
                 .andExpect(jsonPath("$.overallStatus").value("PARTIAL_FAILURE"))
                 .andExpect(jsonPath("$.steps[1].status").value("FAILED"))
-                .andExpect(jsonPath("$.steps[1].attempts").value(3))
+                .andExpect(jsonPath("$.steps[1].attempts").value(8))
                 .andExpect(jsonPath("$.steps[1].diagnostic.retryable").value(true))
                 .andExpect(jsonPath("$.resources.servicePrincipalId").value("sp-1"));
+    }
+
+    /** Seen live: the app was readable, but the provisioning service did not know it yet. */
+    @Test
+    void waitsUntilTheProvisioningServiceKnowsTheNewApp() throws Exception {
+        expectNewApp();
+        expectNewGroup();
+        for (int i = 0; i < 7; i++) {
+            expectStep(HttpMethod.GET, JOBS, unexplained401());
+        }
+        expectNewJob(withNoContent());
+
+        postAsAdmin(RUN);
+
+        getAsAdmin(LATEST).andExpect(jsonPath("$.overallStatus").value("SUCCEEDED"));
+    }
+
+    @Test
+    void aFailureWithoutAnExplanationStillSaysSomethingUseful() throws Exception {
+        expectExistingApp();
+        expectExistingGroup();
+        for (int i = 0; i < 8; i++) {
+            expectStep(HttpMethod.GET, JOBS, unexplained401());
+        }
+
+        postAsAdmin(RUN);
+
+        getAsAdmin(LATEST)
+                .andExpect(jsonPath("$.overallStatus").value("PARTIAL_FAILURE"))
+                .andExpect(jsonPath("$.steps[3].diagnostic.operation").value("find provisioning job"))
+                .andExpect(jsonPath("$.steps[3].diagnostic.message").value(containsString("no explanation")))
+                .andExpect(jsonPath("$.steps[3].diagnostic.message").value(containsString("run the setup again")));
     }
 
     @Test
@@ -463,6 +497,10 @@ class SetupRunTest extends SetupRunTestBase {
     private void recordProgress() {
         progress.add(String.join(" ", orchestrator.getLatest().steps().stream()
                 .map(step -> step.status().name()).toList()));
+    }
+
+    private static ResponseCreator unexplained401() {
+        return withStatus(HttpStatus.UNAUTHORIZED).body("{\"error\": {\"code\": \"UnknownError\", \"message\": \"\"}}");
     }
 
     private static ResponseCreator created(String body) {

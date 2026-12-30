@@ -1,8 +1,6 @@
 package com.adrian.entrascimsetup.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -22,17 +20,21 @@ import ch.qos.logback.core.read.ListAppender;
 import com.adrian.entrascimsetup.MockMicrosoft;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
@@ -42,7 +44,9 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.util.UriUtils;
 
 @SpringBootTest(properties = {
         "app.resource-prefix=adrian-",
@@ -58,6 +62,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 })
 @AutoConfigureMockMvc
 @Import(MockMicrosoft.class)
+@ExtendWith(OutputCaptureExtension.class)
 class AuthControllerTest {
 
     static final String CLIENT_SECRET = "fake~client.secret+1";
@@ -128,7 +133,7 @@ class AuthControllerTest {
             MvcResult callback = mvc.perform(get("/auth/callback").session(session)
                             .param("state", state).param("code", "the-code"))
                     .andExpect(status().isFound())
-                    .andExpect(redirectedUrl("/auth/status"))
+                    .andExpect(redirectedUrl("/"))
                     .andReturn();
             assertThat(session.getId()).isNotEqualTo(sessionIdBefore);
 
@@ -157,9 +162,8 @@ class AuthControllerTest {
     void callbackWithoutStateIsRejected() throws Exception {
         startSignIn();
 
-        mvc.perform(get("/auth/callback").session(session).param("code", "the-code"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("invalid_state"));
+        assertThat(authErrorOf(mvc.perform(get("/auth/callback").session(session).param("code", "the-code"))))
+                .contains("not started in this browser");
     }
 
     @Test
@@ -167,9 +171,7 @@ class AuthControllerTest {
         String state = queryOf(startSignIn()).get("state");
 
         for (String attempt : List.of("wrong", state)) {
-            mvc.perform(get("/auth/callback").session(session).param("state", attempt).param("code", "the-code"))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.error").value("invalid_state"));
+            assertThat(authErrorOf(callback(attempt))).contains("not started in this browser");
         }
         expectSignedOut();
     }
@@ -178,30 +180,39 @@ class AuthControllerTest {
     void callbackInABrowserThatDidNotStartTheSignInIsRejected() throws Exception {
         String state = queryOf(startSignIn()).get("state");
 
-        mvc.perform(get("/auth/callback").param("state", state).param("code", "the-code"))
-                .andExpect(status().isBadRequest());
+        assertThat(authErrorOf(mvc.perform(get("/auth/callback").param("state", state).param("code", "the-code"))))
+                .contains("not started in this browser");
     }
 
     @Test
-    void declinedConsentIsReported() throws Exception {
+    void declinedConsentIsReportedWithoutPersonalData(CapturedOutput output) throws Exception {
         String state = queryOf(startSignIn()).get("state");
 
-        mvc.perform(get("/auth/callback").session(session).param("state", state)
-                        .param("error", "access_denied")
-                        .param("error_description", "AADSTS65004: User declined to consent.\r\nTrace ID: 1"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("access_denied"))
-                .andExpect(jsonPath("$.message").value("AADSTS65004: User declined to consent. Trace ID: 1"));
+        String message = authErrorOf(mvc.perform(get("/auth/callback").session(session).param("state", state)
+                .param("error", "access_denied")
+                .param("error_description", "AADSTS65004: User admin@example.com declined.\r\nTrace ID: 1")));
+
+        assertThat(message).contains("access_denied, AADSTS65004").doesNotContain("admin@example.com");
+        assertThat(output).contains("AADSTS65004: User admin@example.com declined. Trace ID: 1");
         expectSignedOut();
+    }
+
+    @Test
+    void anOddErrorCodeIsNotPassedOn() throws Exception {
+        String state = queryOf(startSignIn()).get("state");
+
+        String message = authErrorOf(mvc.perform(get("/auth/callback").session(session).param("state", state)
+                .param("error", "<script>&x=1\r\nSet-Cookie: a=b")));
+
+        assertThat(message).contains("(unknown error)").doesNotContain("script").doesNotContain("Cookie");
     }
 
     @Test
     void callbackWithNeitherCodeNorErrorIsRejected() throws Exception {
         String state = queryOf(startSignIn()).get("state");
 
-        mvc.perform(get("/auth/callback").session(session).param("state", state))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("missing_code"));
+        assertThat(authErrorOf(mvc.perform(get("/auth/callback").session(session).param("state", state))))
+                .contains("did not send a sign-in code");
     }
 
     @Test
@@ -211,11 +222,9 @@ class AuthControllerTest {
                 {"error": "invalid_client", "error_description": "AADSTS7000215: Invalid secret %s"}"""
                 .formatted(CLIENT_SECRET)));
 
-        mvc.perform(get("/auth/callback").session(session).param("state", state).param("code", "the-code"))
-                .andExpect(status().isBadGateway())
-                .andExpect(jsonPath("$.error").value("invalid_client"))
-                .andExpect(jsonPath("$.message").value(containsString("AADSTS7000215")))
-                .andExpect(jsonPath("$.message").value(not(containsString(CLIENT_SECRET))));
+        assertThat(authErrorOf(callback(state)))
+                .contains("invalid_client, AADSTS7000215")
+                .doesNotContain(CLIENT_SECRET);
         expectSignedOut();
     }
 
@@ -226,9 +235,7 @@ class AuthControllerTest {
         String state = queryOf(startSignIn()).get("state");
         microsoft.expect(requestTo(TOKEN_URL)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
 
-        mvc.perform(get("/auth/callback").session(session).param("state", state).param("code", "the-code"))
-                .andExpect(status().isBadGateway())
-                .andExpect(jsonPath("$.error").value("invalid_token_response"));
+        assertThat(authErrorOf(callback(state))).contains("invalid_token_response").doesNotContain(ACCESS_TOKEN);
         expectSignedOut();
     }
 
@@ -237,9 +244,7 @@ class AuthControllerTest {
         String state = queryOf(startSignIn()).get("state");
         microsoft.expect(requestTo(TOKEN_URL)).andRespond(withException(new IOException("connection reset")));
 
-        mvc.perform(get("/auth/callback").session(session).param("state", state).param("code", "the-code"))
-                .andExpect(status().isBadGateway())
-                .andExpect(jsonPath("$.error").value("sign_in_unreachable"));
+        assertThat(authErrorOf(callback(state))).contains("Could not reach Microsoft sign-in");
     }
 
     @Test
@@ -266,6 +271,18 @@ class AuthControllerTest {
                 .andExpect(status().isFound())
                 .andReturn().getResponse().getRedirectedUrl();
         return URI.create(location);
+    }
+
+    private ResultActions callback(String state) throws Exception {
+        return mvc.perform(get("/auth/callback").session(session).param("state", state).param("code", "the-code"));
+    }
+
+    /** Expects a redirect to the dashboard and returns the message it will show. */
+    private static String authErrorOf(ResultActions response) throws Exception {
+        String location = response.andExpect(status().isFound()).andReturn().getResponse().getRedirectedUrl();
+        assertThat(location).startsWith("/?authError=").matches("[!-~]+"); // no spaces or line breaks
+        assertThat(queryOf(URI.create(location))).containsOnlyKeys("authError");
+        return UriUtils.decode(queryOf(URI.create(location)).get("authError"), StandardCharsets.UTF_8);
     }
 
     private void expectSignedOut() throws Exception {

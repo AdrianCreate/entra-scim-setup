@@ -3,6 +3,7 @@ package com.adrian.entrascimsetup.auth;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.UriUtils;
 
 /** Signs the admin in with Microsoft (OAuth authorization code flow with PKCE). */
 @RestController
@@ -50,22 +52,21 @@ class AuthController {
         PendingSignIn pending = takePending(request.getSession(false));
         // Checked first, so nothing else in the URL is trusted unless this browser started the sign-in.
         if (pending == null || !pending.hasState(state)) {
-            throw new SignInException(HttpStatus.BAD_REQUEST, "invalid_state",
-                    "This sign-in was not started here, or was already used. Open /auth/login to start again.");
+            throw new SignInException("invalid_state",
+                    "This sign-in was not started in this browser, or was already used. Please sign in again.");
         }
         if (error != null) {
-            throw new SignInException(HttpStatus.UNAUTHORIZED, error,
-                    errorDescription == null ? "Microsoft did not complete the sign-in." : errorDescription);
+            throw SignInException.fromMicrosoft(error, errorDescription == null ? "No description" : errorDescription);
         }
         if (code == null || code.isBlank()) {
-            throw new SignInException(HttpStatus.BAD_REQUEST, "missing_code", "Microsoft did not send a sign-in code.");
+            throw new SignInException("missing_code", "Microsoft did not send a sign-in code. Please sign in again.");
         }
 
         SignedInToken token = oauthClient.redeemCode(code, pending);
         request.changeSessionId(); // a session id known before sign-in must not become a signed-in one
         tokenStore.save(request.getSession(), token);
         log.info("Admin signed in: {}", token);
-        return redirectTo(URI.create("/auth/status")); // also removes the code from the address bar
+        return redirectTo(URI.create("/")); // also removes the code from the address bar
     }
 
     @GetMapping("/auth/status")
@@ -85,11 +86,12 @@ class AuthController {
         return ResponseEntity.noContent().build();
     }
 
+    /** The admin is looking at a browser page here, so the dashboard shows the problem instead of raw JSON. */
     @ExceptionHandler
-    ResponseEntity<ErrorResponse> handle(SignInException e) {
+    ResponseEntity<Void> handle(SignInException e) {
         String message = e.getMessage().strip().replaceAll("\\s+", " "); // Microsoft's text has line breaks
         log.warn("Sign-in failed: error={} message={}", e.getErrorCode(), message);
-        return ResponseEntity.status(e.getStatus()).body(new ErrorResponse(e.getErrorCode(), message));
+        return redirectTo(URI.create("/?authError=" + UriUtils.encode(e.getBrowserMessage(), StandardCharsets.UTF_8)));
     }
 
     /** Each started sign-in can be finished only once. */

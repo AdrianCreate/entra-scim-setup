@@ -152,14 +152,14 @@ class SetupControllerTest extends SetupEndpointTestBase {
         expect(HttpMethod.GET, SEARCH_SPS, found());
         expect(HttpMethod.GET, TEMPLATE, template("sync"));
         expect(HttpMethod.POST, INSTANTIATE, createdApp());
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 8; i++) {
             expect(HttpMethod.GET, READ_SP, error(401, "UnknownError"));
         }
 
         runAppStep()
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.stopReason").value("REPEATED_UNKNOWN_401"))
-                .andExpect(jsonPath("$.attempts", hasSize(3)));
+                .andExpect(jsonPath("$.attempts", hasSize(8)));
     }
 
     @Test

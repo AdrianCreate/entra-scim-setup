@@ -9,7 +9,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
@@ -69,7 +68,7 @@ class EntraOAuthClient {
                     .exchange((request, response) -> readToken(
                             response.getStatusCode().is2xxSuccessful(), response.getBody().readAllBytes()));
         } catch (ResourceAccessException e) {
-            throw new SignInException(HttpStatus.BAD_GATEWAY, "sign_in_unreachable",
+            throw new SignInException("sign_in_unreachable",
                     "Could not reach Microsoft sign-in. Check the network and try again.");
         }
     }
@@ -83,7 +82,7 @@ class EntraOAuthClient {
             return new SignedInToken(accessToken, clock.instant().plusSeconds(expiresIn),
                     scopes.isEmpty() ? List.of() : List.of(scopes.split("\\s+")));
         }
-        throw new SignInException(HttpStatus.BAD_GATEWAY,
+        throw SignInException.fromMicrosoft(
                 json.path("error").stringValue("invalid_token_response"),
                 json.path("error_description").stringValue("Microsoft sign-in did not return a usable token.")
                         .replace(properties.clientSecret(), "****"));

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Only our own files may run or be contacted, so injected code could neither start nor send data away. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>Entra ID SCIM Setup</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <h1>Entra ID SCIM Setup</h1>
+    <p class="muted">One-click provisioning from Microsoft Entra ID</p>
+  </div>
+  <div class="auth">
+    <div class="auth-line">
+      <span id="auth-badge" class="badge neutral">Checking…</span>
+      <span id="auth-expiry" class="muted"></span>
+    </div>
+    <details id="auth-scopes" hidden>
+      <summary id="auth-scopes-title">Permissions</summary>
+      <ul id="auth-scope-list" class="chips"></ul>
+    </details>
+  </div>
+  <div class="actions">
+    <a id="sign-in" class="button primary" href="/auth/login" hidden>Sign in with Microsoft</a>
+    <button id="sign-out" type="button" hidden>Sign out</button>
+  </div>
+</header>
+
+<main>
+  <div id="banner" class="notice error" role="alert" hidden>
+    <span id="banner-text"></span>
+    <button id="banner-close" type="button" class="small">Dismiss</button>
+  </div>
+
+  <section id="setup" class="card" aria-labelledby="setup-title">
+    <div class="card-head">
+      <div>
+        <h2 id="setup-title">Setup</h2>
+        <p id="run-info" class="muted"></p>
+      </div>
+      <div class="actions">
+        <span id="run-badge" class="badge neutral" role="status">Not run yet</span>
+        <button id="run" type="button" class="primary" disabled>Run One-Click SCIM Setup</button>
+      </div>
+    </div>
+    <div id="run-message" role="status"></div>
+    <ol id="steps" class="steps"></ol>
+  </section>
+
+  <div class="side">
+    <section class="card" aria-labelledby="resources-title">
+      <div class="card-head">
+        <h2 id="resources-title">Tenant resources</h2>
+        <button id="cleanup" type="button" class="danger" disabled>Clean Up adrian- Resources</button>
+      </div>
+      <div id="resources"></div>
+      <div id="cleanup-result" role="status"></div>
+    </section>
+
+    <details id="fallback" class="card">
+      <summary><h2>Manual fallback and SCIM secret</h2></summary>
+      <div id="secret"></div>
+      <div class="actions left">
+        <button id="new-token" type="button" class="violet" disabled>Generate Fresh Fallback Token</button>
+      </div>
+      <div id="fallback-message" role="status"></div>
+      <div id="guide"></div>
+    </details>
+  </div>
+
+  <section class="card wide" aria-labelledby="proof-title">
+    <div class="card-head">
+      <div>
+        <h2 id="proof-title">End-to-end proof</h2>
+        <p class="muted">What Entra has really sent to our SCIM receiver</p>
+      </div>
+      <button id="refresh" type="button" disabled>Refresh</button>
+    </div>
+    <form id="provision-form" class="inline-form">
+      <label for="user-id">Entra Object ID of a test user</label>
+      <input id="user-id" class="mono" autocomplete="off" spellcheck="false" placeholder="adrian-test-user Object ID">
+      <button id="provision" type="submit" class="primary" disabled>Provision On Demand</button>
+    </form>
+    <div id="provision-result" role="status"></div>
+    <div class="tables">
+      <div>
+        <h3>Provisioned users <span id="users-count" class="muted"></span></h3>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>User name</th><th>Display name</th><th>Active</th><th>Updated</th><th>SCIM ID</th></tr></thead>
+            <tbody id="users"></tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <h3>SCIM event log <span id="events-count" class="muted"></span></h3>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Time</th><th>Operation</th><th>User name</th><th>Active</th><th>HTTP</th></tr></thead>
+            <tbody id="events"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<noscript>This page needs JavaScript.</noscript>
+</body>
+</html>

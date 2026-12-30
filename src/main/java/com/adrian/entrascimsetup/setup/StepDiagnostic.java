@@ -30,6 +30,11 @@ record StepDiagnostic(
             case GraphOperationException e when e.getLastError() == null ->
                     new StepDiagnostic(null, null, "not_ready", null, e.getMessage(),
                             e.getOperationName(), null, null, true);
+            case GraphOperationException e
+                    when e.getLastError().getCategory() == GraphErrorCategory.TRANSIENT_PROPAGATION ->
+                    ofGraph(e.getLastError(), null, messageOf(e.getLastError()) + " (Often, a new object is just not "
+                            + "visible everywhere in Entra yet. Wait a minute, then run the setup again.)",
+                            e.getOperationName());
             case GraphOperationException e -> ofGraph(e.getLastError(), null, null, e.getOperationName());
             case SetupStepException e when e.getGraphError() != null ->
                     ofGraph(e.getGraphError(), e.getErrorCode(), e.getMessage(), null);
@@ -45,9 +50,13 @@ record StepDiagnostic(
 
     private static StepDiagnostic ofGraph(GraphApiException error, String errorCode, String message, String operation) {
         GraphDiagnosticContext graph = error.getContext();
-        String graphMessage = graph.errorMessage() == null ? error.getMessage() : graph.errorMessage();
         return new StepDiagnostic(error.getCategory(), graph.httpStatus(), errorCode, graph.errorCode(),
-                message == null ? graphMessage : message, operation, graph.requestId(), graph.clientRequestId(),
+                message == null ? messageOf(error) : message, operation, graph.requestId(), graph.clientRequestId(),
                 error.isRetryable(true));
+    }
+
+    private static String messageOf(GraphApiException error) {
+        String message = error.getContext().errorMessage();
+        return message == null ? error.getMessage() : message;
     }
 }
