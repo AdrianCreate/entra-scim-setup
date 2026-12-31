@@ -134,3 +134,11 @@ are covered by automated tests that failed before the fix.
 - **Actually:** Microsoft also requires P1 or P2 to assign any group to an app. So the group would be created, but
   assigning it may be refused. Assigning users directly would be the way out; this is not built.
 - **Verified:** only in Microsoft's documentation on 2026-12-31. We have no tenant without P1 to try it.
+
+## After Step 11: a 400 can also be temporary
+- **Assumed:** a `400` always means that our request is wrong, so trying again cannot help.
+- **Actually:** while saving the SCIM address and token, Entra answered `400 BadRequest` with the text "temporary internal
+  storage issue ... Please try again later". The connection test just before it had passed. The app gave up after one
+  attempt and showed "Retryable: No".
+- **Verified:** seen live twice in a row while recording the demo. The cause inside Entra is not known. **Not fixed:** the
+  app should retry this case, which is safe because it saves the same values again.

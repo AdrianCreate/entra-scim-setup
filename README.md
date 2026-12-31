@@ -4,6 +4,8 @@ A Spring Boot prototype that sets up user provisioning in Entra ID with one clic
 and the provisioning job through Microsoft Graph, and receives the users in a small SCIM 2.0 endpoint of its own. If a
 step fails, it shows why, can continue later, and always gives the admin what is needed to finish by hand.
 
+**[Watch the demo video](https://drive.google.com/file/d/15zH4_odL6GtdvBUGXA0IkDOHh8dOKIKX/view?usp=sharing)**
+
 ## Run it
 **Needs Java 25** (Maven is included), an Entra tenant (P1 or P2 is required by Microsoft for dynamic groups and
 group assignment; without it, the app falls back to an ordinary group and warns), and a public https tunnel to port 8080.
@@ -101,10 +103,10 @@ hard-coding undocumented fields.
 - **429 offline tests** with a simulated Graph.
 - **Live:** setup from nothing (about 20 s), failure and resume, automatic sync, creating and deactivating a user, cleanup.
 - **Not live:** a tenant without P1, a weaker admin role, and a complete setup by hand in the portal.
-- **Test tenant & cleanup:** `ideeemfatest.onmicrosoft.com` had Entra ID P2 and Global Administrator access, so no
-  licence or consent workaround was needed; the missing public HTTPS SCIM address was worked around with a Cloudflare
-  quick tunnel (`trycloudflare.com`). All `adrian-*` objects (`adrian-scim-app`, `adrian-scim-group`, `adrian-test-user`,
-  and the sign-in app registration) are cleaned up after the final demo run.
+- **Test tenant:** it had Entra ID P2 and I had Global Administrator access, so no licence or consent workaround was
+  needed; the missing public HTTPS SCIM address was worked around with a Cloudflare quick tunnel (`trycloudflare.com`).
+- **Cleanup:** the **Clean Up** button deletes `adrian-scim-app` and `adrian-scim-group`. The sign-in app registration and
+  `adrian-test-user` stay in the tenant for now, so the app can be shown live. I will delete them by hand after the review.
 
 Known limits:
 - Only users are synced. Groups just decide who is sent, and a new dynamic group may need a minute or two to fill.
@@ -113,6 +115,9 @@ Known limits:
 - Without P1, the ordinary group may not help: Microsoft also
   [requires P1 to assign a group to an app](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/assign-user-or-group-access-portal).
 - Only the first 100 assignments of an app are read.
+- Microsoft can report a temporary problem as a `400`. I saw this live while Entra saved the SCIM credentials ("temporary
+  internal storage issue"). The app treats every `400` as permanent, so it stops at once and wrongly says that a retry
+  will not help. The admin can still select **Resume / Retry Setup** later.
 
 ## Real customers and more time
 **I would test:** tenants without P1, the smallest admin role that works, restricted consent, large groups, throttling, and

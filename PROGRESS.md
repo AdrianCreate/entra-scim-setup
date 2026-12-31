@@ -4,8 +4,8 @@ What is done, why it was done that way, and what comes next. Updated after every
 Related: [recon notes](docs/recon-notes.md), [AI mistakes log](docs/ai-mistakes-log.md).
 
 **Now:** Step 10 (the dashboard) works live: setup from nothing, resuming after a failure, and Entra's automatic sync.
-The fixes from the security review are checked live too, the README is written, the tenant is cleaned up, and the demo is
-recorded. The app is finished.
+The fixes from the security review are checked live too, the README is written, and the demo is recorded. The app is
+finished. The sign-in app and the test user stay in the tenant until the review is over, so the app can be shown live.
 
 | Step | Status | Commit |
 |---|---|---|
@@ -288,4 +288,7 @@ ordinary group for tenants without P1 may fail one step later. Not tested, liste
 - Groups are not supported (`/scim/v2/Groups` answers 404). Step 8 switches them off in the job.
 - After a restart, the token and the received users are gone, and a quick tunnel gets a new address each time it
   starts. During Step 8, keep both running.
-- Done (2026-12-31): the `adrian-` objects were deleted from the tenant.
+- Entra once refused to save the SCIM address and token with a `400` and the text "temporary internal storage issue". The app
+  treats every 400 as permanent, so it stopped after one attempt and showed "Retryable: No". Not fixed, listed in the README.
+- After the review: delete all remaining `adrian-` objects. Cleanup only deletes the app and the group; the sign-in app
+  registration and `adrian-test-user` have to be deleted by hand.
