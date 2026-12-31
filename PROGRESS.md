@@ -4,8 +4,8 @@ What is done, why it was done that way, and what comes next. Updated after every
 Related: [recon notes](docs/recon-notes.md), [AI mistakes log](docs/ai-mistakes-log.md).
 
 **Now:** Step 10 (the dashboard) works live: setup from nothing, resuming after a failure, and Entra's automatic sync.
-The fixes from the security review are checked live too, and the README is written. Next: commit the README, record the demo,
-then delete all `adrian-` objects from the tenant.
+The fixes from the security review are checked live too, the README is written, the tenant is cleaned up, and the demo is
+recorded. The app is finished.
 
 | Step | Status | Commit |
 |---|---|---|
@@ -21,7 +21,7 @@ then delete all `adrian-` objects from the tenant.
 | 9. Orchestrator, resume and manual fallback | Done, checked live | `3fc1945` |
 | 10. UI | Done, checked live | `13ef0dd` |
 | 10b. Fixes from the security review | Done, checked live | `b4e4126` |
-| 11. Final live run, README and demo | Live run and README done, demo open | not committed yet |
+| 11. Final live run, README and demo | Done | `2f07862` |
 
 ## Step 0: Manual recon (2026-12-29)
 **Done:** did the setup by hand in the Entra portal and Graph Explorer, and noted the real responses.
@@ -280,10 +280,12 @@ Java 25, like `pom.xml`.
 **Found while writing:** Microsoft requires P1 not only for dynamic groups, but also to assign any group to an app. So our
 ordinary group for tenants without P1 may fail one step later. Not tested, listed as a known limit.
 
+**Overview:** [docs/overview.html](docs/overview.html) shows the whole app as diagrams. Open it in a browser.
+
 ## Open points
 - If the connection test or saving fails, a job that was already running has the old, invalid token. Running the
   step again fixes it.
 - Groups are not supported (`/scim/v2/Groups` answers 404). Step 8 switches them off in the job.
 - After a restart, the token and the received users are gone, and a quick tunnel gets a new address each time it
   starts. During Step 8, keep both running.
-- At the end: delete all `adrian-` objects from the tenant, including the sign-in app registration.
+- Done (2026-12-31): the `adrian-` objects were deleted from the tenant.
